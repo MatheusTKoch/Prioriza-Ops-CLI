@@ -92,3 +92,50 @@ func TestStripQuotes(t *testing.T) {
 		t.Fatalf("StripQuotes = %q", got)
 	}
 }
+
+func TestCleanPathNormalizesWindowsSeparators(t *testing.T) {
+	got := CleanPath(`"C:\Prioriza\exe"`)
+	want := filepath.Clean(filepath.FromSlash("C:/Prioriza/exe"))
+	if got != want {
+		t.Fatalf("CleanPath = %q, want %q", got, want)
+	}
+	if CleanPath("  ") != "" {
+		t.Fatal("empty CleanPath should stay empty")
+	}
+}
+
+func TestIsAbsPathRecognizesWindowsAndUnix(t *testing.T) {
+	cases := map[string]bool{
+		`C:\Prioriza\exe`:    true,
+		`C:/Prioriza/exe`:    true,
+		`\\server\share\dir`: true,
+		`logs`:               false,
+		`dados\loja_.FDB`:    false,
+		filepath.Join("a"):   false,
+	}
+	if filepath.IsAbs("/var/tmp") {
+		cases["/var/tmp"] = true
+	}
+	for path, want := range cases {
+		if got := IsAbsPath(path); got != want {
+			t.Fatalf("IsAbsPath(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+func TestBaseNameAcceptsBothSeparators(t *testing.T) {
+	if got := BaseName(`C:\Prioriza\dados\loja_.FDB`); got != "loja_.FDB" {
+		t.Fatalf("BaseName windows path = %q", got)
+	}
+	if got := BaseName("C:/Prioriza/dados/loja_.FDB"); got != "loja_.FDB" {
+		t.Fatalf("BaseName slash path = %q", got)
+	}
+}
+
+func TestUserTempDirPrefersTEMP(t *testing.T) {
+	t.Setenv("TEMP", t.TempDir())
+	t.Setenv("TMP", t.TempDir())
+	if got := UserTempDir(); got != os.Getenv("TEMP") {
+		t.Fatalf("UserTempDir = %q, want TEMP %q", got, os.Getenv("TEMP"))
+	}
+}

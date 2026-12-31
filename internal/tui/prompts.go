@@ -88,7 +88,7 @@ func (m *Model) buildPromptForm(kind string) *huh.Form {
 					Description("Enter usa o padrão. Aspas são removidas. A pasta precisa existir.").
 					Value(&m.inputs.MonitorDir).
 					Validate(func(s string) error {
-						folder := winops.StripQuotes(s)
+						folder := winops.CleanPath(s)
 						if folder == "" && m.cfg != nil {
 							folder = m.cfg.PriorizaExeDir
 						}
@@ -108,7 +108,7 @@ func (m *Model) buildPromptForm(kind string) *huh.Form {
 			huh.NewGroup(
 				huh.NewInput().Title("Caminho do arquivo PFX").Value(&m.inputs.PFXPath).Validate(requiredPath),
 				huh.NewInput().Title("Pasta de saída").Value(&m.inputs.OutputDir).Validate(func(s string) error {
-					dir := winops.StripQuotes(s)
+					dir := winops.CleanPath(s)
 					if dir == "" {
 						return fmt.Errorf("informe a pasta de saída")
 					}
@@ -214,7 +214,7 @@ func (m *Model) buildPromptForm(kind string) *huh.Form {
 					Description("Enter usa o padrão. Apenas .exe iniciando com número e CompanyName da Prioriza vão para a Lixeira. A pasta precisa existir.").
 					Value(&m.inputs.PriorizaExeDir).
 					Validate(func(s string) error {
-						folder := winops.StripQuotes(s)
+						folder := winops.CleanPath(s)
 						if folder == "" && m.cfg != nil {
 							folder = m.cfg.PriorizaExeDir
 						}
@@ -280,7 +280,7 @@ func requiredText(s string) error {
 }
 
 func requiredPath(s string) error {
-	if strings.TrimSpace(winops.StripQuotes(s)) == "" {
+	if strings.TrimSpace(winops.CleanPath(s)) == "" {
 		return fmt.Errorf("campo obrigatório")
 	}
 	return nil
@@ -296,28 +296,28 @@ func (m *Model) finishPrompt() error {
 		m.openPrompt(promptPFX)
 		return errPromptContinue
 	case promptPFX:
-		m.inputs.CertDir = winops.StripQuotes(m.inputs.CertDir)
+		m.inputs.CertDir = winops.CleanPath(m.inputs.CertDir)
 		m.inputs.OriginalName = winops.StripQuotes(m.inputs.OriginalName)
 		m.inputs.OutputName = winops.StripQuotes(m.inputs.OutputName)
 	case promptCSR:
 		m.inputs.CNPJ = winops.StripQuotes(m.inputs.CNPJ)
-		m.inputs.OpenSSLPath = winops.StripQuotes(m.inputs.OpenSSLPath)
-		m.inputs.KeyPath = winops.StripQuotes(m.inputs.KeyPath)
-		m.inputs.CSROut = winops.StripQuotes(m.inputs.CSROut)
+		m.inputs.OpenSSLPath = winops.CleanPath(m.inputs.OpenSSLPath)
+		m.inputs.KeyPath = winops.CleanPath(m.inputs.KeyPath)
+		m.inputs.CSROut = winops.CleanPath(m.inputs.CSROut)
 		if m.inputs.CSROut == "" {
 			m.inputs.CSROut = "CSR_ApiPix_Desenv_" + m.inputs.CNPJ + ".txt"
 		}
 	case promptMonitor:
-		m.inputs.MonitorDir = winops.StripQuotes(m.inputs.MonitorDir)
+		m.inputs.MonitorDir = winops.CleanPath(m.inputs.MonitorDir)
 		if m.inputs.MonitorDir == "" && m.cfg != nil {
 			m.inputs.MonitorDir = m.cfg.PriorizaExeDir
 		}
 	case promptSicoob:
-		m.inputs.PFXPath = winops.StripQuotes(m.inputs.PFXPath)
-		m.inputs.OutputDir = winops.StripQuotes(m.inputs.OutputDir)
+		m.inputs.PFXPath = winops.CleanPath(m.inputs.PFXPath)
+		m.inputs.OutputDir = winops.CleanPath(m.inputs.OutputDir)
 	case "pg-backup-dump":
 		m.inputs.DBName = strings.TrimSpace(winops.StripQuotes(m.inputs.DBName))
-		m.inputs.DestDir = winops.StripQuotes(m.inputs.DestDir)
+		m.inputs.DestDir = winops.CleanPath(m.inputs.DestDir)
 		if m.inputs.DestDir == "" {
 			m.inputs.DestDir = m.exeDir
 		}
@@ -325,11 +325,11 @@ func (m *Model) finishPrompt() error {
 		m.inputs.PGUser = strings.TrimSpace(m.inputs.PGUser)
 	case "pg-backup-sql":
 		m.inputs.DBName = strings.TrimSpace(winops.StripQuotes(m.inputs.DBName))
-		m.inputs.SQLBackupDir = winops.StripQuotes(m.inputs.SQLBackupDir)
+		m.inputs.SQLBackupDir = winops.CleanPath(m.inputs.SQLBackupDir)
 		m.inputs.PGHost = strings.TrimSpace(m.inputs.PGHost)
 		m.inputs.PGUser = strings.TrimSpace(m.inputs.PGUser)
 	case "pg-restore":
-		m.inputs.DumpPath = winops.StripQuotes(m.inputs.DumpPath)
+		m.inputs.DumpPath = winops.CleanPath(m.inputs.DumpPath)
 		if m.inputs.DumpPath == "" && m.exeDir != "" {
 			m.inputs.DumpPath = filepath.Join(m.exeDir, "backup.dump")
 		}
@@ -337,16 +337,16 @@ func (m *Model) finishPrompt() error {
 		m.inputs.PGHost = strings.TrimSpace(m.inputs.PGHost)
 		m.inputs.PGUser = strings.TrimSpace(m.inputs.PGUser)
 	case "fb-repair":
-		m.inputs.FBDatabase = winops.StripQuotes(m.inputs.FBDatabase)
+		m.inputs.FBDatabase = winops.CleanPath(m.inputs.FBDatabase)
 		m.inputs.FBUser = strings.TrimSpace(m.inputs.FBUser)
 	case "fb-sanitize":
 		m.inputs.DBName = strings.TrimSpace(winops.StripQuotes(m.inputs.DBName))
 		m.inputs.DBName = strings.TrimSuffix(m.inputs.DBName, ".FDB")
 		m.inputs.DBName = strings.TrimSuffix(m.inputs.DBName, ".fdb")
-		m.inputs.FBDataDir = winops.StripQuotes(m.inputs.FBDataDir)
+		m.inputs.FBDataDir = winops.CleanPath(m.inputs.FBDataDir)
 		m.inputs.FBUser = strings.TrimSpace(m.inputs.FBUser)
 	case promptCleanup:
-		m.inputs.PriorizaExeDir = winops.StripQuotes(m.inputs.PriorizaExeDir)
+		m.inputs.PriorizaExeDir = winops.CleanPath(m.inputs.PriorizaExeDir)
 		if m.inputs.PriorizaExeDir == "" && m.cfg != nil {
 			m.inputs.PriorizaExeDir = m.cfg.PriorizaExeDir
 		}

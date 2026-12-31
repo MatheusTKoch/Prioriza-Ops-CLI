@@ -1,4 +1,6 @@
 config.yaml
 logs/
+/prioriza-ops
+/prioriza-ops.exe
 *.exe
 *.exe.old

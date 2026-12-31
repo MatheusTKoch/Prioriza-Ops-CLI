@@ -49,10 +49,7 @@ func (d OptimizeDeps) userTemp() string {
 	if d.UserTemp != "" {
 		return d.UserTemp
 	}
-	if v := os.Getenv("TEMP"); v != "" {
-		return v
-	}
-	return os.TempDir()
+	return winops.UserTempDir()
 }
 
 func (d OptimizeDeps) windowsTemp() string {

@@ -32,6 +32,7 @@ type Options struct {
 // Run executes name with args using CommandContext and streams output line by line.
 func Run(ctx context.Context, name string, args []string, opts Options, onLine LineHandler) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	configureCmd(cmd)
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
 	}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 
 	"gopkg.in/yaml.v3"
+
+	"prioriza-ops-cli/internal/winops"
 )
 
 const FileName = "config.yaml"
@@ -144,10 +146,10 @@ func Save(dir string, cfg Config) error {
 
 // LogsPath resolves the logs directory next to the executable directory.
 func (c Config) LogsPath(exeDir string) string {
-	if filepath.IsAbs(c.LogsDir) {
-		return c.LogsDir
+	if winops.IsAbsPath(c.LogsDir) {
+		return winops.CleanPath(c.LogsDir)
 	}
-	name := c.LogsDir
+	name := winops.CleanPath(c.LogsDir)
 	if name == "" {
 		name = "logs"
 	}

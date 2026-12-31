@@ -144,6 +144,55 @@ func StripQuotes(s string) string {
 	return strings.ReplaceAll(strings.TrimSpace(s), `"`, "")
 }
 
+// CleanPath strips quotes and normalizes `/` and `\` to the current OS separator.
+// Empty input stays empty so callers can keep applying defaults.
+func CleanPath(s string) string {
+	s = strings.TrimSpace(StripQuotes(s))
+	if s == "" {
+		return ""
+	}
+	return filepath.Clean(filepath.FromSlash(strings.ReplaceAll(s, `\`, `/`)))
+}
+
+// IsAbsPath reports whether path is absolute on Unix, a Windows drive path, or a UNC path.
+// Windows drive and UNC forms are recognized even when the process is running on Linux.
+func IsAbsPath(path string) bool {
+	path = strings.TrimSpace(StripQuotes(path))
+	if path == "" {
+		return false
+	}
+	if filepath.IsAbs(path) {
+		return true
+	}
+	if len(path) >= 3 && isDriveLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/') {
+		return true
+	}
+	return strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, `//`)
+}
+
+func isDriveLetter(b byte) bool {
+	return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
+}
+
+// BaseName returns the last path element, accepting both `/` and `\`.
+func BaseName(path string) string {
+	path = strings.TrimRight(CleanPath(path), `/\`)
+	if path == "" {
+		return ""
+	}
+	return filepath.Base(path)
+}
+
+// UserTempDir returns the user temporary folder: TEMP, then TMP, then os.TempDir.
+func UserTempDir() string {
+	for _, key := range []string{"TEMP", "TMP"} {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
+	}
+	return os.TempDir()
+}
+
 // FileExists reports whether path exists.
 func FileExists(path string) bool {
 	_, err := os.Stat(path)
@@ -228,7 +277,7 @@ func ResolveOpenSSLInput(certDir, userPath, configPath string) (string, error) {
 			return found, nil
 		}
 	}
-	userPath = StripQuotes(userPath)
+	userPath = CleanPath(userPath)
 	if userPath != "" {
 		if DirExists(userPath) {
 			return ResolveOpenSSL(userPath, "")

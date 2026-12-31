@@ -10,6 +10,8 @@ GOOS=windows GOARCH=amd64 go build -o prioriza-ops.exe ./cmd/prioriza-ops
 
 O executável gerado é `prioriza-ops.exe`.
 
+Instruções para testes automatizados, `go vet`, cross-compile e validação manual no Windows estão em [TESTE.md](TESTE.md).
+
 ## Uso
 
 O CLI abre uma interface no terminal com 3 abas: **Utilitários Prioriza** (protegida por senha), **Bancos de Dados** e **Limpeza e Performance PC**. Navegue com `Tab`, setas e `Enter`. Ações que exigem Administrador são bloqueadas se o processo não estiver elevado.

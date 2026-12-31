@@ -71,11 +71,12 @@ func TestInstallStopDeleteInstallStartSequence(t *testing.T) {
 }
 
 func TestResolveFolderStripsQuotesAndDefault(t *testing.T) {
-	if got := ResolveFolder(`"C:\Prioriza\exe"`, `C:\Other`); got != `C:\Prioriza\exe` {
-		t.Fatalf("got %q", got)
+	want := winops.CleanPath(`C:\Prioriza\exe`)
+	if got := ResolveFolder(`"C:\Prioriza\exe"`, `C:\Other`); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
-	if got := ResolveFolder("  ", `C:\Prioriza\exe`); got != `C:\Prioriza\exe` {
-		t.Fatalf("default = %q", got)
+	if got := ResolveFolder("  ", `C:\Prioriza\exe`); got != want {
+		t.Fatalf("default = %q, want %q", got, want)
 	}
 }
 
