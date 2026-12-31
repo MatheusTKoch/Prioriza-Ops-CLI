@@ -68,11 +68,11 @@ func Repair(ctx context.Context, cfg config.Config, in RepairInput, deps RepairD
 	} else {
 		in.Auth = mergeAuth(Auth{User: "SYSDBA"}, in.Auth)
 	}
-	in.Database = winops.StripQuotes(in.Database)
+	in.Database = winops.CleanPath(in.Database)
 	if in.Database == "" {
 		in.Database = DefaultDatabasePath(cfg)
 	}
-	if !filepath.IsAbs(in.Database) && !winops.FileExists(in.Database) {
+	if !winops.IsAbsPath(in.Database) && !winops.FileExists(in.Database) {
 		in.Database = filepath.Join(cfg.Firebird.DataDir, in.Database)
 	}
 	if err := requireTool(in.Auth.Bin, "gfix"); err != nil {
@@ -86,7 +86,7 @@ func Repair(ctx context.Context, cfg config.Config, in RepairInput, deps RepairD
 	}
 
 	cmd := deps.cmd()
-	expected := filepath.Base(in.Database)
+	expected := winops.BaseName(in.Database)
 
 	r.BeginStep(0)
 	r.Log("[1/3] Validando banco com gfix -v -full...")

@@ -91,7 +91,7 @@ func Sanitize(ctx context.Context, cfg config.Config, in SanitizeInput, deps San
 	} else {
 		in.Auth = mergeAuth(Auth{User: "SYSDBA"}, in.Auth)
 	}
-	in.DataDir = winops.StripQuotes(in.DataDir)
+	in.DataDir = winops.CleanPath(in.DataDir)
 	if in.DataDir == "" {
 		in.DataDir = cfg.Firebird.DataDir
 	}

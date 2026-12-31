@@ -81,7 +81,7 @@ func BackupDump(ctx context.Context, cfg config.Config, in DumpBackupInput, deps
 		in.Conn = in.Conn.withDefaults()
 	}
 	in.DBName = winops.StripQuotes(in.DBName)
-	in.DestDir = winops.StripQuotes(in.DestDir)
+	in.DestDir = winops.CleanPath(in.DestDir)
 	if in.DBName == "" {
 		in.DBName = cfg.Postgres.BackupDB
 	}

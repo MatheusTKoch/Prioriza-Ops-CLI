@@ -169,7 +169,7 @@ func bancosConfirmExpected(item MenuItem, in jobInputs) string {
 	case "pg-restore":
 		return strings.TrimSpace(in.DBName)
 	case "fb-repair":
-		return filepath.Base(winops.StripQuotes(in.FBDatabase))
+		return winops.BaseName(in.FBDatabase)
 	case "fb-sanitize":
 		return strings.TrimSpace(in.DBName)
 	default:
@@ -182,7 +182,7 @@ func bancosWarning(item MenuItem, in jobInputs) string {
 	case "pg-restore":
 		return "ATENÇÃO: a restauração APAGA e recria o banco \"" + in.DBName + "\". Todas as conexões serão encerradas. Digite o nome do banco de destino para confirmar."
 	case "fb-repair":
-		return "ATENÇÃO: gfix -mend repara o banco \"" + filepath.Base(in.FBDatabase) + "\" e pode causar perda de dados. Digite o nome do arquivo do banco para confirmar."
+		return "ATENÇÃO: gfix -mend repara o banco \"" + winops.BaseName(in.FBDatabase) + "\" e pode causar perda de dados. Digite o nome do arquivo do banco para confirmar."
 	case "fb-sanitize":
 		return "ATENÇÃO: o saneamento apaga registros, zera XMLs/imagens e gera um banco novo a partir de \"" + in.DBName + "\". Digite o nome do banco (sem .FDB) para confirmar."
 	default:

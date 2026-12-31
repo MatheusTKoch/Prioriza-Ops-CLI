@@ -70,8 +70,8 @@ func runFB(ctx context.Context, cmd winops.Commander, r job.Reporter, auth Auth,
 }
 
 func databaseStem(name string) string {
-	name = winops.StripQuotes(name)
-	name = filepath.Base(name)
+	name = winops.CleanPath(name)
+	name = winops.BaseName(name)
 	ext := filepath.Ext(name)
 	if strings.EqualFold(ext, ".fdb") {
 		return strings.TrimSuffix(name, ext)

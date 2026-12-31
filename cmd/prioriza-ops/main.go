@@ -10,6 +10,7 @@ import (
 )
 
 func main() {
+	prepareConsole()
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "erro: %v\n", err)
 		os.Exit(1)

@@ -168,3 +168,38 @@ func TestLoadMissingFile(t *testing.T) {
 		t.Fatal("expected error when config.yaml is missing")
 	}
 }
+
+func TestLoadAcceptsCRLFYAML(t *testing.T) {
+	dir := t.TempDir()
+	override := []byte("postgres:\r\n  host: 10.0.0.9\r\n  port: 5434\r\nlogs_dir: custom-logs\r\n")
+	if err := os.WriteFile(filepath.Join(dir, FileName), override, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load CRLF yaml: %v", err)
+	}
+	if cfg.Postgres.Host != "10.0.0.9" || cfg.Postgres.Port != 5434 {
+		t.Fatalf("CRLF override: %+v", cfg.Postgres)
+	}
+	if cfg.LogsDir != "custom-logs" {
+		t.Fatalf("logs dir: %q", cfg.LogsDir)
+	}
+}
+
+func TestLogsPathRelativeAndWindowsAbsolute(t *testing.T) {
+	exeDir := t.TempDir()
+	cfg := Default()
+	got := cfg.LogsPath(exeDir)
+	want := filepath.Join(exeDir, "logs")
+	if got != want {
+		t.Fatalf("relative LogsPath = %q, want %q", got, want)
+	}
+
+	cfg.LogsDir = `D:\Prioriza\logs`
+	got = cfg.LogsPath(exeDir)
+	if !strings.Contains(got, "Prioriza") || strings.Contains(got, exeDir) {
+		t.Fatalf("absolute Windows LogsPath should keep the drive path, got %q", got)
+	}
+}

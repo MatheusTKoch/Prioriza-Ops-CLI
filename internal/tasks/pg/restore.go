@@ -3,7 +3,6 @@ package pg
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"prioriza-ops-cli/internal/config"
@@ -70,7 +69,7 @@ func RestoreDump(ctx context.Context, cfg config.Config, in RestoreInput, deps R
 		in.Conn = in.Conn.withDefaults()
 	}
 	in.DBName = winops.StripQuotes(in.DBName)
-	in.DumpPath = winops.StripQuotes(in.DumpPath)
+	in.DumpPath = winops.CleanPath(in.DumpPath)
 	in.ConfirmName = strings.TrimSpace(in.ConfirmName)
 	if in.DBName == "" {
 		in.DBName = cfg.Postgres.RestoreDB
@@ -108,7 +107,7 @@ func RestoreDump(ctx context.Context, cfg config.Config, in RestoreInput, deps R
 		return err
 	}
 
-	logf("Início restauração DB=" + in.DBName + " DUMP=" + filepath.Base(in.DumpPath))
+	logf("Início restauração DB=" + in.DBName + " DUMP=" + winops.BaseName(in.DumpPath))
 
 	r.BeginStep(0)
 	logf("[1/5] Encerrando conexões ativas em \"" + in.DBName + "\"...")

@@ -76,7 +76,7 @@ func ConvertPFX(ctx context.Context, in ConvertInput, deps Deps, r job.Reporter)
 	if r == nil {
 		r = job.NopReporter{}
 	}
-	in.CertDir = winops.StripQuotes(in.CertDir)
+	in.CertDir = winops.CleanPath(in.CertDir)
 	in.OriginalName = winops.StripQuotes(in.OriginalName)
 	in.OutputName = winops.StripQuotes(in.OutputName)
 	if in.OriginalName == "" {
@@ -161,9 +161,9 @@ func GenerateCSR(ctx context.Context, in CSRInput, deps Deps, r job.Reporter) er
 		r = job.NopReporter{}
 	}
 	in.CNPJ = winops.StripQuotes(in.CNPJ)
-	in.KeyPath = winops.StripQuotes(in.KeyPath)
-	in.OutputPath = winops.StripQuotes(in.OutputPath)
-	in.OpenSSLPath = winops.StripQuotes(in.OpenSSLPath)
+	in.KeyPath = winops.CleanPath(in.KeyPath)
+	in.OutputPath = winops.CleanPath(in.OutputPath)
+	in.OpenSSLPath = winops.CleanPath(in.OpenSSLPath)
 	if in.CNPJ == "" {
 		return fmt.Errorf("CNPJ é obrigatório")
 	}
@@ -199,8 +199,8 @@ func RenewSicoob(ctx context.Context, in SicoobInput, deps Deps, r job.Reporter)
 	if r == nil {
 		r = job.NopReporter{}
 	}
-	in.PFXPath = winops.StripQuotes(in.PFXPath)
-	in.OutputDir = winops.StripQuotes(in.OutputDir)
+	in.PFXPath = winops.CleanPath(in.PFXPath)
+	in.OutputDir = winops.CleanPath(in.OutputDir)
 	if in.PFXPath == "" || !winops.FileExists(in.PFXPath) {
 		return fmt.Errorf("arquivo PFX não encontrado: %s", in.PFXPath)
 	}

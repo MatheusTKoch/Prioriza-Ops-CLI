@@ -37,9 +37,9 @@ func (d InstallDeps) cmd() winops.Commander {
 
 // ResolveFolder strips quotes and falls back to the configured default.
 func ResolveFolder(input, defaultDir string) string {
-	folder := winops.StripQuotes(input)
+	folder := winops.CleanPath(input)
 	if folder == "" {
-		folder = winops.StripQuotes(defaultDir)
+		folder = winops.CleanPath(defaultDir)
 	}
 	return folder
 }

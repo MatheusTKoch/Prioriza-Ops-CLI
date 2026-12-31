@@ -83,10 +83,7 @@ func (d Deps) userTemp() string {
 	if d.UserTemp != "" {
 		return d.UserTemp
 	}
-	if v := os.Getenv("TEMP"); v != "" {
-		return v
-	}
-	return os.TempDir()
+	return winops.UserTempDir()
 }
 
 func (d Deps) windowsTemp() string {
@@ -133,9 +130,9 @@ func (d Deps) removeFile() func(string) error {
 
 // ResolveExeDir strips quotes and falls back to the configured default.
 func ResolveExeDir(input, defaultDir string) string {
-	folder := winops.StripQuotes(input)
+	folder := winops.CleanPath(input)
 	if folder == "" {
-		folder = winops.StripQuotes(defaultDir)
+		folder = winops.CleanPath(defaultDir)
 	}
 	return folder
 }

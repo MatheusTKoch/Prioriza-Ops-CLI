@@ -75,7 +75,7 @@ func BackupSQL(ctx context.Context, cfg config.Config, in SQLBackupInput, deps S
 		in.Conn = in.Conn.withDefaults()
 	}
 	in.DBName = winops.StripQuotes(in.DBName)
-	in.BackupDir = winops.StripQuotes(in.BackupDir)
+	in.BackupDir = winops.CleanPath(in.BackupDir)
 	if in.DBName == "" {
 		in.DBName = cfg.Postgres.BackupDB
 	}

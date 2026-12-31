@@ -10,6 +10,10 @@ func (f fakeAdmin) IsAdmin() bool {
 	return f.admin
 }
 
+func TestIsAdminDoesNotPanic(t *testing.T) {
+	_ = IsAdmin()
+}
+
 func TestSetAdminCheckerMock(t *testing.T) {
 	t.Cleanup(func() {
 		SetAdminChecker(nil)
