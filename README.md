@@ -4,7 +4,7 @@ CLI em Go para operações Windows da Prioriza (PostgreSQL, Firebird, certificad
 
 ## Download
 
-Os binários publicados ficam nas [GitHub Releases](https://github.com/MatheusTKoch/Prioriza-Ops-CLI/releases). O repositório é público; o download não usa token.
+Os binários publicados ficam nas [GitHub Releases](https://github.com/MatheusTKoch/Prioriza-Ops-CLI/releases). O repositório é público; o download não usa token. A página de download é https://matheustkoch.github.io/Prioriza-Ops-CLI-Site/.
 
 Os arquivos de cada release têm nomes fixos:
 
