@@ -1,20 +1,20 @@
 package tui
 
 import (
-	"strings"
 	"testing"
 )
 
-func TestTabsExactlyThreeWithoutSistemaAtualizacao(t *testing.T) {
+func TestTabsIncludeSistemaAtualizacao(t *testing.T) {
 	tabs := Tabs()
-	if len(tabs) != 3 {
-		t.Fatalf("got %d tabs, want 3", len(tabs))
+	if len(tabs) != 4 {
+		t.Fatalf("got %d tabs, want 4", len(tabs))
 	}
 
 	want := []string{
 		"Utilitários Prioriza",
 		"Bancos de Dados",
 		"Limpeza e Performance PC",
+		"Sistema / Atualização",
 	}
 	for i, title := range want {
 		if tabs[i].Title != title {
@@ -22,15 +22,11 @@ func TestTabsExactlyThreeWithoutSistemaAtualizacao(t *testing.T) {
 		}
 	}
 
-	for _, tab := range tabs {
-		lower := strings.ToLower(tab.Title)
-		if strings.Contains(lower, "sistema") || strings.Contains(lower, "atualização") || strings.Contains(lower, "atualizacao") {
-			t.Fatalf("tab list must not include Sistema/Atualização, found %q", tab.Title)
-		}
-	}
-
 	if !tabs[TabUtilitarios].PasswordProtected {
 		t.Fatal("Utilitários Prioriza must be password protected")
+	}
+	if tabs[TabSistema].PasswordProtected {
+		t.Fatal("Sistema / Atualização must not be password protected")
 	}
 }
 
@@ -58,6 +54,9 @@ func TestMenuLabels(t *testing.T) {
 
 	wantClean := []string{"Executar limpeza rápida"}
 	assertLabels(t, tabs[TabLimpeza].Items, wantClean)
+
+	wantSistema := []string{"Verificar e Atualizar Agora"}
+	assertLabels(t, tabs[TabSistema].Items, wantSistema)
 }
 
 func assertLabels(t *testing.T, items []MenuItem, want []string) {

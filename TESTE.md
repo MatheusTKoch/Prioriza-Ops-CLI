@@ -24,6 +24,18 @@ go test ./...
 go build -o prioriza-ops.exe ./cmd/prioriza-ops
 ```
 
+Builds locais sem `-ldflags` ficam com versão `dev`. Para testar a atualização automática, gere o binário com a versão SemVer:
+
+```bash
+go build -ldflags "-X main.version=0.1.0" -o prioriza-ops ./cmd/prioriza-ops
+```
+
+```powershell
+go build -ldflags "-X main.version=0.1.0" -o prioriza-ops.exe ./cmd/prioriza-ops
+```
+
+A versão embutida deve ser igual à tag da release, sem o `v` inicial (`v0.1.0` → `0.1.0`).
+
 Os testes usam pastas temporárias e comandos falsos (`FakeCommander`). Eles não param serviços, não alteram o firewall e não exigem PostgreSQL, Firebird ou OpenSSL instalados.
 
 Para um pacote específico:
@@ -40,11 +52,44 @@ Cross-compile a partir do Linux:
 GOOS=windows GOARCH=amd64 go build -o prioriza-ops.exe ./cmd/prioriza-ops
 ```
 
+Para um binário de release com versão:
+
+```bash
+GOOS=windows GOARCH=amd64 go build -ldflags "-X main.version=0.1.0" -o prioriza-ops-windows-amd64.exe ./cmd/prioriza-ops
+GOOS=linux GOARCH=amd64 go build -ldflags "-X main.version=0.1.0" -o prioriza-ops-linux-amd64 ./cmd/prioriza-ops
+```
+
 O arquivo `prioriza-ops.exe` pode ser copiado para a VM Windows. O build nativo Linux continua disponível com:
 
 ```bash
 GOOS=linux GOARCH=amd64 go build -o prioriza-ops ./cmd/prioriza-ops
 ```
+
+## 2.1 Download da GitHub Release
+
+Os assets publicados usam nomes fixos e o repositório é público (sem token).
+
+Windows (PowerShell):
+
+```powershell
+Invoke-WebRequest -Uri "https://github.com/MatheusTKoch/Prioriza-Ops-CLI/releases/latest/download/prioriza-ops-windows-amd64.exe" -OutFile "prioriza-ops-windows-amd64.exe"
+```
+
+O Windows pode mostrar o aviso do SmartScreen porque o `.exe` não tem assinatura comercial. Em **Mais informações**, escolha **Executar assim mesmo**. Ações que exigem Administrador devem rodar em um terminal aberto **como Administrador**.
+
+Linux:
+
+```bash
+curl -L -o prioriza-ops-linux-amd64 https://github.com/MatheusTKoch/Prioriza-Ops-CLI/releases/latest/download/prioriza-ops-linux-amd64
+chmod +x prioriza-ops-linux-amd64
+```
+
+```bash
+wget -O prioriza-ops-linux-amd64 https://github.com/MatheusTKoch/Prioriza-Ops-CLI/releases/latest/download/prioriza-ops-linux-amd64
+chmod +x prioriza-ops-linux-amd64
+```
+
+Ao abrir um build SemVer, o CLI mostra uma tela de verificação de cerca de 3 segundos, consulta a última release, e se houver versão mais nova baixa o asset, confere o SHA-256 do digest da API do GitHub, renomeia o executável atual para `.old`, reabre o aplicativo e apaga o `.old` na próxima abertura bem-sucedida. Sem rede, o menu abre na versão atual.
 
 ## 3. Teste manual em VM Windows 11 no Ubuntu
 
@@ -88,7 +133,7 @@ Execute o mesmo roteiro duas vezes: uma no **PowerShell** e outra no **cmd.exe**
 
 ### Interface
 
-- [ ] `prioriza-ops.exe` abre a TUI com as abas **Utilitários Prioriza**, **Bancos de Dados** e **Limpeza e Performance PC**.
+- [ ] `prioriza-ops.exe` abre a TUI com as abas **Utilitários Prioriza**, **Bancos de Dados**, **Limpeza e Performance PC** e **Sistema / Atualização**.
 - [ ] Acentos e cedilha aparecem corretamente (`Utilitários`, `Temporários`, `não`).
 - [ ] Cores, bordas e seleção do item atual são visíveis.
 - [ ] `Tab`, setas e `Enter` navegam; `q` ou `Ctrl+C` encerram.
@@ -135,12 +180,29 @@ Com Administrador, só execute em um Windows de teste:
 - [ ] Com Administrador, as 5 etapas concluem e o resumo aparece na TUI.
 - [ ] Executáveis antigos no padrão `[número]....exe` da empresa Prioriza vão para a Lixeira; a Lixeira em si não é esvaziada.
 
+### Sistema / Atualização
+
+- [ ] A aba mostra a versão local, a versão remota (ou a falha da consulta) e as notas da release quando existirem.
+- [ ] Os logs recentes de `logs\` aparecem; se a pasta estiver vazia, a TUI informa isso.
+- [ ] **Verificar e Atualizar Agora** em um build `dev` é recusado e o binário local permanece.
+- [ ] Em um build com versão SemVer, a ação baixa, confere o SHA-256, troca o `.exe` e reabre o aplicativo quando houver release mais nova.
+- [ ] Ao abrir um build SemVer, a tela de verificação aparece por cerca de 3 segundos; sem internet o menu abre na versão atual.
+- [ ] Depois de uma atualização, o arquivo `.old` some na abertura seguinte.
+- [ ] O SmartScreen pode avisar que o `.exe` não está assinado; **Executar assim mesmo** permite abrir.
+- [ ] Ações de Administrador pedem para reabrir o terminal como Administrador quando o processo não está elevado.
+
 ## 5. GitHub Actions
 
 O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda em `push` e `pull_request`:
 
 - matriz `ubuntu-latest` e `windows-latest`: `go vet ./...`, `go test ./...` e build do binário;
 - job extra no Ubuntu: cross-compile `linux/amd64` e `windows/amd64`.
+
+O workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) publica os assets da tag `vX.Y.Z`. Ele gera `prioriza-ops-windows-amd64.exe` e `prioriza-ops-linux-amd64` com `-ldflags "-X main.version=X.Y.Z"` e cria ou atualiza a GitHub Release.
+
+A primeira versão `v0.1.0` é publicada de forma explícita: o `push` da tag inicia o workflow **Release**. Depois disso, [`.github/workflows/auto-release.yml`](.github/workflows/auto-release.yml) lê Conventional Commits no `push` para `main`: `feat` sobe MINOR, `fix` sobe PATCH, `BREAKING CHANGE` ou `tipo!:` sobe MAJOR. Sem esses commits, nenhuma tag nova é criada. Quando cria a tag, o **Auto Release** chama o workflow **Release** com `workflow_call`. O `push` da tag feito com `GITHUB_TOKEN` não inicia outro workflow.
+
+Se a publicação falhar depois que a tag já existir, recupere em **Actions → Release → Run workflow** (`workflow_dispatch`) informando a tag `vX.Y.Z`.
 
 Para acompanhar:
 
@@ -149,5 +211,9 @@ Para acompanhar:
 3. Abra a execução **CI** do commit ou do Pull Request.
 4. Confira os jobs **Test (ubuntu-latest)**, **Test (windows-latest)** e **Cross-compile**.
 5. Os três precisam ficar verdes antes do merge.
+6. Depois de `v0.1.0` explícita, confira o workflow **Release**. Depois de um bump em `main`, confira **Auto Release** e o **Release** chamado por ele, além dos dois assets na página da release.
+7. Se a tag existir e os assets faltarem, rode **Release** manualmente com `workflow_dispatch` e a tag `vX.Y.Z`.
 
 Se um job falhar, abra o log do passo (`Go vet`, `Go test` ou `Build`) e reproduza o mesmo comando na máquina local correspondente.
+
+A validação manual em VM Windows fica a cargo do Matheus.

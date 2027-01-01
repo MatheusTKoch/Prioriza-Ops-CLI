@@ -1,13 +1,22 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 
 	"prioriza-ops-cli/assets"
 	"prioriza-ops-cli/internal/config"
 	"prioriza-ops-cli/internal/tui"
+	"prioriza-ops-cli/internal/updater"
 )
+
+// version is overridden at build time with:
+//
+//	go build -ldflags "-X main.version=0.1.0"
+//
+// Local builds without ldflags stay "dev" so later stages can skip automatic update.
+var version = "dev"
 
 func main() {
 	prepareConsole()
@@ -39,5 +48,29 @@ func run() error {
 		return fmt.Errorf("asset pg_hba.conf: %w", err)
 	}
 
-	return tui.Run(cfg)
+	exePath, err := updater.CurrentExecutable()
+	if err != nil {
+		return err
+	}
+	_ = updater.RemoveLeftoverOld(nil, exePath)
+
+	if !updater.IsDevVersion(version) {
+		var startup updater.StartupResult
+		_ = tui.RunUpdateSplash(func(report func(string)) {
+			startup = updater.MaybeAutoUpdate(context.Background(), updater.StartupOptions{
+				LocalVersion: version,
+				ExePath:      exePath,
+				Args:         os.Args,
+				Progress:     report,
+			})
+		})
+		if startup.RestartRequested {
+			if err := updater.RestartProcess(exePath, os.Args); err != nil {
+				return err
+			}
+			return nil
+		}
+	}
+
+	return tui.Run(cfg, version)
 }

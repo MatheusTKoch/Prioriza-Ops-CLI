@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to publish (vX.Y.Z)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to publish (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          # Prefer inputs.tag whenever it is set. A workflow_call from
+          # auto-release keeps the caller event (push to main), so
+          # github.event_name/ref_name would otherwise resolve to "main".
+          # Use github.ref_name only for a real tag push. workflow_dispatch
+          # recovery also supplies inputs.tag.
+          if [[ -n "${INPUT_TAG}" ]]; then
+            TAG="$INPUT_TAG"
+          elif [[ "${GIT_REF}" == refs/tags/* ]]; then
+            TAG="$REF_NAME"
+          else
+            echo "tag input is required unless this run is a tag push" >&2
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag must be vMAJOR.MINOR.PATCH, got: $TAG" >&2
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Publishing $TAG with baked version $VERSION"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build linux/amd64
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags "-X main.version=${VERSION}" \
+            -o prioriza-ops-linux-amd64 ./cmd/prioriza-ops
+
+      - name: Build windows/amd64
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
+            -ldflags "-X main.version=${VERSION}" \
+            -o prioriza-ops-windows-amd64.exe ./cmd/prioriza-ops
+
+      - name: Verify baked version matches tag
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 - "$VERSION" <<'PY'
+          import pathlib, sys
+          version = sys.argv[1].encode()
+          if version.startswith(b"v"):
+              raise SystemExit("baked version must not include the leading v")
+          for name in ("prioriza-ops-linux-amd64", "prioriza-ops-windows-amd64.exe"):
+              data = pathlib.Path(name).read_bytes()
+              if version not in data:
+                  raise SystemExit(f"{name} does not contain baked version {version.decode()}")
+          print(f"baked version {version.decode()} found in both assets")
+          PY
+
+      - name: Create or update GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          assets=(prioriza-ops-windows-amd64.exe prioriza-ops-linux-amd64)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" --title "$TAG" --generate-notes --verify-tag
+          fi

@@ -4,3 +4,5 @@ logs/
 /prioriza-ops.exe
 *.exe
 *.exe.old
+*.old
+prioriza-ops.old

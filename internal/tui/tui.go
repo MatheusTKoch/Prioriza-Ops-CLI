@@ -2,7 +2,9 @@
 package tui
 
 import (
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
@@ -10,6 +12,7 @@ import (
 
 	"prioriza-ops-cli/internal/config"
 	"prioriza-ops-cli/internal/runner"
+	"prioriza-ops-cli/internal/updater"
 )
 
 type screen int
@@ -46,6 +49,8 @@ type Model struct {
 
 	logsPath     string
 	exeDir       string
+	exePath      string
+	version      string
 	deps         RuntimeDeps
 	promptKind   string
 	promptErr    string
@@ -53,6 +58,11 @@ type Model struct {
 	inputs       jobInputs
 	confirmErr   string
 	confirmTyped string
+
+	sistemaChecking bool
+	sistemaCheck    *updater.Result
+	sistemaCheckErr error
+	updateApplied   atomic.Bool
 }
 
 // NewModel builds the TUI model from the loaded config.
@@ -63,7 +73,12 @@ func NewModel(cfg *config.Config) *Model {
 	}
 	logsPath := ""
 	exeDir := ""
-	if dir, err := config.ExecutableDir(); err == nil {
+	exePath := ""
+	if exe, err := updater.CurrentExecutable(); err == nil {
+		exePath = exe
+		exeDir = filepath.Dir(exe)
+		logsPath = cfg.LogsPath(exeDir)
+	} else if dir, err := config.ExecutableDir(); err == nil {
 		exeDir = dir
 		logsPath = cfg.LogsPath(dir)
 	}
@@ -79,13 +94,27 @@ func NewModel(cfg *config.Config) *Model {
 		prevTab:  TabBancos,
 		logsPath: logsPath,
 		exeDir:   exeDir,
+		exePath:  exePath,
+		version:  "dev",
 		deps:     deps,
 	}
 }
 
+// Version returns the application version stored on the model.
+func (m *Model) Version() string {
+	if m == nil || m.version == "" {
+		return "dev"
+	}
+	return m.version
+}
+
 // Run starts the interactive TUI.
-func Run(cfg *config.Config) error {
-	p := tea.NewProgram(NewModel(cfg), tea.WithAltScreen())
+func Run(cfg *config.Config, version string) error {
+	m := NewModel(cfg)
+	if version != "" {
+		m.version = version
+	}
+	p := tea.NewProgram(m, tea.WithAltScreen())
 	_, err := p.Run()
 	return err
 }
@@ -96,6 +125,9 @@ func (m *Model) Init() tea.Cmd {
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case versionCheckMsg:
+		m.applyVersionCheck(msg)
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
@@ -115,6 +147,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.screen == screenExec && m.exec != nil {
 			updated, cmd := m.exec.Update(msg)
 			m.exec = updated
+			if m.exec != nil && m.exec.Done() && m.updateApplied.Load() {
+				return m.reopenAfterUpdate()
+			}
 			return m, cmd
 		}
 		return m, nil
@@ -216,6 +251,9 @@ func (m *Model) updateExec(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch key.String() {
 		case "esc", "enter":
 			if m.exec.Done() {
+				if m.updateApplied.Load() {
+					return m.reopenAfterUpdate()
+				}
 				m.exec.stop()
 				m.exec = nil
 				m.screen = screenMenu
@@ -229,6 +267,9 @@ func (m *Model) updateExec(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	updated, cmd := m.exec.Update(msg)
 	m.exec = updated
+	if m.exec != nil && m.exec.Done() && m.updateApplied.Load() {
+		return m.reopenAfterUpdate()
+	}
 	return m, cmd
 }
 
@@ -253,6 +294,9 @@ func (m *Model) selectTab(index int) tea.Cmd {
 	}
 	m.tabIndex = index
 	m.itemIndex = 0
+	if index == TabSistema {
+		return m.checkRemoteVersion()
+	}
 	return nil
 }
 
@@ -310,6 +354,15 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 		m.openPrompt(promptCleanup)
 		return m, m.form.Init()
 	}
+	if isSistemaItem(item) {
+		if updater.IsDevVersion(m.Version()) {
+			m.blockMsg = "Builds de desenvolvimento (dev) não são atualizadas. O binário local não será substituído por uma release."
+			m.screen = screenBlocked
+			return m, nil
+		}
+		m.captureExePathBeforeSwap()
+		return m.startJob(item)
+	}
 
 	return m.startJob(item)
 }
@@ -327,6 +380,8 @@ func (m *Model) startJob(item MenuItem) (tea.Model, tea.Cmd) {
 		job = buildBancosJob(item, cfg, m.deps, m.inputs, m.logsPath, m.exeDir)
 	case isCleanupItem(item):
 		job = buildCleanupJob(item, cfg, m.deps, m.inputs, m.logsPath)
+	case isSistemaItem(item):
+		job = buildSistemaJob(item, m)
 	default:
 		job = StubJob(item)
 	}
@@ -512,6 +567,9 @@ func (m *Model) menuView() string {
 		return boxStyle.Width(max(m.width-4, 36)).Render(
 			"Aba protegida por senha.\nPressione Enter para informar a senha.",
 		)
+	}
+	if m.tabIndex == TabSistema {
+		return m.sistemaView()
 	}
 
 	var b strings.Builder

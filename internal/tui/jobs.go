@@ -18,6 +18,7 @@ import (
 	"prioriza-ops-cli/internal/tasks/monitor"
 	"prioriza-ops-cli/internal/tasks/pg"
 	"prioriza-ops-cli/internal/tasks/windows"
+	"prioriza-ops-cli/internal/updater"
 	"prioriza-ops-cli/internal/winops"
 )
 
@@ -35,6 +36,16 @@ type RuntimeDeps struct {
 	CleanupCompany  cleanup.CompanyReader
 	CleanupRecycle  cleanup.Recycler
 	CleanupRemove   func(path string) error
+	UpdateChecker   *updater.Checker
+	UpdateHTTP      updater.HTTPDoer
+	UpdateFS        updater.FS
+	UpdateGOOS      string
+	UpdateGOARCH    string
+	UpdateExePath   string
+	UpdateArgs      []string
+	UpdateTimeout   time.Duration
+	UpdateBaseURL   string
+	UpdateRestart   updater.RestartFunc
 }
 
 func defaultDeps() RuntimeDeps {

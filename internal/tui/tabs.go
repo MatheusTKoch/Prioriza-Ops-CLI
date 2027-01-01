@@ -1,6 +1,6 @@
 package tui
 
-// Tab is one of the three sections available in this cycle.
+// Tab is one of the sections available in the TUI.
 type Tab struct {
 	Title             string
 	PasswordProtected bool
@@ -19,9 +19,12 @@ const (
 	TabUtilitarios = 0
 	TabBancos      = 1
 	TabLimpeza     = 2
+	TabSistema     = 3
+
+	ItemSystemUpdate = "system-update"
 )
 
-// Tabs returns the cycle tab list. Sistema/Atualização is omitted on purpose.
+// Tabs returns the visible tab list, including Sistema / Atualização.
 func Tabs() []Tab {
 	return []Tab{
 		{
@@ -113,6 +116,22 @@ func Tabs() []Tab {
 						"Prefetch e cache de download do Windows Update",
 						"Limpeza de Cache DNS",
 						"Executáveis Antigos Prioriza",
+					},
+				},
+			},
+		},
+		{
+			Title: "Sistema / Atualização",
+			Items: []MenuItem{
+				{
+					ID:    ItemSystemUpdate,
+					Label: "Verificar e Atualizar Agora",
+					Steps: []string{
+						"Verificar versão remota",
+						"Baixar atualização",
+						"Validar SHA-256",
+						"Substituir executável",
+						"Reabrir o aplicativo",
 					},
 				},
 			},
