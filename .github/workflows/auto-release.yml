@@ -13,8 +13,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: Test before tag
+    uses: ./.github/workflows/ci.yml
+
   version:
     name: Next SemVer tag
+    needs: test
     runs-on: ubuntu-latest
     outputs:
       should_release: ${{ steps.bump.outputs.should_release }}
@@ -45,7 +50,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: version
+    needs: [test, version]
     if: needs.version.outputs.should_release == 'true'
     uses: ./.github/workflows/release.yml
     with:

@@ -317,14 +317,20 @@ func TestProductionReopenUsesPathCapturedBeforeSwap(t *testing.T) {
 	}
 
 	_, cmd := m.reopenAfterUpdate()
+	if restarted != "" {
+		t.Fatal("reopen must not start the new process before the TUI releases the terminal")
+	}
+	if cmd == nil {
+		t.Fatal("successful reopen must quit the current TUI")
+	}
+	if err := m.finishPendingRestart(); err != nil {
+		t.Fatal(err)
+	}
 	if restarted != exePath {
 		t.Fatalf("restarted %q, want captured path %q", restarted, exePath)
 	}
 	if strings.HasSuffix(restarted, ".old") {
 		t.Fatalf("restarted the leftover .old binary: %q", restarted)
-	}
-	if cmd == nil {
-		t.Fatal("successful reopen must quit the current TUI")
 	}
 }
 
@@ -354,13 +360,20 @@ func TestFinishedUpdateEnterRestartsInsteadOfMenu(t *testing.T) {
 	if m.screen == screenMenu {
 		t.Fatal("Enter after a finished update must not return to the menu before restart")
 	}
-	if restarted != exePath {
-		t.Fatalf("Enter restart path = %q, want %q", restarted, exePath)
+	if restarted != "" {
+		t.Fatal("Enter must quit the TUI before starting the updated binary")
 	}
 	if cmd == nil {
 		t.Fatal("Enter after a finished update must quit so the new binary can run")
 	}
+	if err := m.finishPendingRestart(); err != nil {
+		t.Fatal(err)
+	}
+	if restarted != exePath {
+		t.Fatalf("Enter restart path = %q, want %q", restarted, exePath)
+	}
 
+	m.pendingRestart = false
 	m.screen = screenExec
 	m.exec = NewExecution(Job{Title: "Verificar e Atualizar Agora", Steps: []string{"Reabrir o aplicativo"}})
 	m.exec.progress.Finish()
@@ -369,10 +382,16 @@ func TestFinishedUpdateEnterRestartsInsteadOfMenu(t *testing.T) {
 	if m.screen == screenMenu {
 		t.Fatal("Esc after a finished update must not return to the menu before restart")
 	}
-	if restarted != exePath {
-		t.Fatalf("Esc restart path = %q, want %q", restarted, exePath)
+	if restarted != "" {
+		t.Fatal("Esc must quit the TUI before starting the updated binary")
 	}
 	if cmd == nil {
 		t.Fatal("Esc after a finished update must quit so the new binary can run")
+	}
+	if err := m.finishPendingRestart(); err != nil {
+		t.Fatal(err)
+	}
+	if restarted != exePath {
+		t.Fatalf("Esc restart path = %q, want %q", restarted, exePath)
 	}
 }

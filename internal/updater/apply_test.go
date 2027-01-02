@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -406,4 +407,174 @@ func TestRestartEnvClearsElevationMarker(t *testing.T) {
 	if len(got) != 2 || got[0] != "PATH=/bin" || got[1] != "HOME=/tmp" {
 		t.Fatalf("restart env = %v, want marker removed so main() can elevate again", got)
 	}
+}
+
+func TestRestartArgvKeepsOriginalFlags(t *testing.T) {
+	got := restartArgv("/opt/prioriza-ops", []string{"prioriza-ops", "--flag", "valor"})
+	if len(got) != 3 || got[0] != "/opt/prioriza-ops" || got[1] != "--flag" || got[2] != "valor" {
+		t.Fatalf("restart argv = %v", got)
+	}
+	if args := restartCommandArgs([]string{"prioriza-ops"}); len(args) != 0 {
+		t.Fatalf("command args = %v, want none", args)
+	}
+}
+
+func TestMaybeAutoUpdateRecordsCheckError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	client := srv.Client()
+	baseURL := srv.URL
+	srv.Close()
+
+	dir := t.TempDir()
+	exePath := filepath.Join(dir, "prioriza-ops")
+	if err := os.WriteFile(exePath, []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := MaybeAutoUpdate(context.Background(), StartupOptions{
+		LocalVersion: "0.1.0",
+		Checker: New(Options{
+			HTTPClient: client,
+			BaseURL:    baseURL,
+			GOOS:       "linux",
+			GOARCH:     "amd64",
+			Timeout:    time.Second,
+		}),
+		HTTPClient: client,
+		FS:         OSFS{},
+		ExePath:    exePath,
+	})
+	if got.Err == nil {
+		t.Fatal("offline check must keep the error for logging")
+	}
+	if !got.ContinuedWithoutUpdate || got.Updated || got.Cancelled {
+		t.Fatalf("offline result = %+v", got)
+	}
+}
+
+func TestMaybeAutoUpdateRecordsHashMismatch(t *testing.T) {
+	payload := []byte("tampered-binary")
+	env := newUpdateEnv(t, "linux", "prioriza-ops", payload, sampleSHA, "v0.2.0")
+
+	got := MaybeAutoUpdate(context.Background(), env.options("0.1.0", nil))
+	if got.Err == nil || !strings.Contains(got.Err.Error(), "SHA-256") {
+		t.Fatalf("hash mismatch error = %v", got.Err)
+	}
+	if got.Updated || !got.ContinuedWithoutUpdate {
+		t.Fatalf("hash mismatch result = %+v", got)
+	}
+}
+
+func TestMaybeAutoUpdateCancelBeforeSwapKeepsCurrentBinary(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	payload := []byte("new-linux-binary")
+	env := newUpdateEnv(t, "linux", "prioriza-ops", payload, sha256Hex(payload), "v0.2.0")
+	env.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/download") {
+			close(started)
+			select {
+			case <-r.Context().Done():
+				return
+			case <-release:
+			}
+		}
+		if strings.Contains(r.URL.Path, "/releases/latest") {
+			assetName, err := AssetName("linux", "amd64")
+			if err != nil {
+				t.Errorf("asset name: %v", err)
+				return
+			}
+			rel := sampleRelease("v0.2.0", "notes", assetName, "sha256:"+sha256Hex(payload))
+			rel.Assets[0].BrowserDownloadURL = env.server.URL + "/download"
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(rel)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan StartupResult, 1)
+	go func() {
+		done <- MaybeAutoUpdate(ctx, env.options("0.1.0", func(string, []string) error {
+			t.Error("cancelled update must not restart")
+			return nil
+		}))
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("download did not start")
+	}
+	cancel()
+
+	var got StartupResult
+	select {
+	case got = <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled update did not return")
+	}
+	close(release)
+
+	if !got.Cancelled || !got.ContinuedWithoutUpdate || got.Updated {
+		t.Fatalf("cancel result = %+v", got)
+	}
+	if got.Err == nil {
+		t.Fatal("cancelled update must keep the error")
+	}
+	assertFileContent(t, env.exePath, []byte("old-binary"))
+}
+
+func TestMaybeAutoUpdateCancelAfterSwapStillUpdates(t *testing.T) {
+	payload := []byte("new-linux-binary")
+	env := newUpdateEnv(t, "linux", "prioriza-ops", payload, sha256Hex(payload), "v0.2.0")
+	started := make(chan struct{})
+	release := make(chan struct{})
+	fs := &blockFirstRenameFS{FS: OSFS{}, started: started, release: release}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	opts := env.options("0.1.0", nil)
+	opts.FS = fs
+
+	done := make(chan StartupResult, 1)
+	go func() {
+		done <- MaybeAutoUpdate(ctx, opts)
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("swap did not start")
+	}
+	cancel()
+	close(release)
+
+	var got StartupResult
+	select {
+	case got = <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("swap did not finish after cancel")
+	}
+	if !got.Updated || !got.RestartRequested || got.Cancelled {
+		t.Fatalf("swap already started must finish: %+v", got)
+	}
+	assertFileContent(t, env.exePath, payload)
+}
+
+type blockFirstRenameFS struct {
+	FS
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *blockFirstRenameFS) Rename(oldpath, newpath string) error {
+	b.once.Do(func() {
+		close(b.started)
+		<-b.release
+	})
+	return b.FS.Rename(oldpath, newpath)
 }

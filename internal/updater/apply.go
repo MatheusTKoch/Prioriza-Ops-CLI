@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -57,6 +57,8 @@ type StartupResult struct {
 	Updated                bool
 	RestartRequested       bool
 	RestartError           error
+	Cancelled              bool
+	Err                    error
 }
 
 // MaybeAutoUpdate checks GitHub and, when a newer release is valid, swaps the binary.
@@ -67,6 +69,9 @@ func MaybeAutoUpdate(ctx context.Context, opts StartupOptions) StartupResult {
 	}
 	if IsDevVersion(opts.LocalVersion) {
 		return StartupResult{SkippedDev: true, ContinuedWithoutUpdate: true}
+	}
+	if err := ctx.Err(); err != nil {
+		return cancelledStartup(err)
 	}
 
 	report(opts.Progress, "Verificando atualizações...")
@@ -83,18 +88,21 @@ func MaybeAutoUpdate(ctx context.Context, opts StartupOptions) StartupResult {
 	}
 
 	result, err := checker.Check(ctx, opts.LocalVersion)
-	if err != nil || result == nil || !result.AutoUpdateRequired {
+	if err != nil {
+		return failedStartup(ctx, err)
+	}
+	if result == nil || !result.AutoUpdateRequired {
 		return StartupResult{ContinuedWithoutUpdate: true}
 	}
 
 	exePath, err := resolveExePath(opts)
 	if err != nil {
-		return StartupResult{ContinuedWithoutUpdate: true}
+		return failedStartup(ctx, err)
 	}
 
 	report(opts.Progress, "Baixando atualização...")
 	if err := downloadAndSwap(ctx, checker, result.Release, exePath, opts); err != nil {
-		return StartupResult{ContinuedWithoutUpdate: true}
+		return failedStartup(ctx, err)
 	}
 
 	report(opts.Progress, "Reiniciando...")
@@ -140,26 +148,15 @@ func CurrentExecutable() (string, error) {
 	return resolved, nil
 }
 
-// RestartProcess starts exe with the same arguments and releases the child.
-// The new process runs main() again, so Windows elevation is requested at startup.
-// The elevation-attempt marker is cleared so a restart is not treated as a relaunch loop.
-func RestartProcess(exe string, args []string) error {
-	var cmdArgs []string
+func restartCommandArgs(args []string) []string {
 	if len(args) > 1 {
-		cmdArgs = args[1:]
-	}
-	cmd := exec.Command(exe, cmdArgs...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	cmd.Env = environWithoutElevationMarker(os.Environ())
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("reiniciar após atualização: %w", err)
-	}
-	if err := cmd.Process.Release(); err != nil {
-		return fmt.Errorf("liberar processo atualizado: %w", err)
+		return append([]string(nil), args[1:]...)
 	}
 	return nil
+}
+
+func restartArgv(exe string, args []string) []string {
+	return append([]string{exe}, restartCommandArgs(args)...)
 }
 
 func environWithoutElevationMarker(env []string) []string {
@@ -233,6 +230,12 @@ func downloadAndSwap(ctx context.Context, checker *Checker, rel Release, exePath
 	}
 
 	if err := preserveMode(fs, exePath, newPath); err != nil {
+		_ = fs.Remove(newPath)
+		return err
+	}
+
+	// After this point the swap must finish even if the caller cancelled.
+	if err := ctx.Err(); err != nil {
 		_ = fs.Remove(newPath)
 		return err
 	}
@@ -364,4 +367,15 @@ func report(progress func(string), status string) {
 	if progress != nil {
 		progress(status)
 	}
+}
+
+func cancelledStartup(err error) StartupResult {
+	return StartupResult{ContinuedWithoutUpdate: true, Cancelled: true, Err: err}
+}
+
+func failedStartup(ctx context.Context, err error) StartupResult {
+	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) {
+		return cancelledStartup(err)
+	}
+	return StartupResult{ContinuedWithoutUpdate: true, Err: err}
 }

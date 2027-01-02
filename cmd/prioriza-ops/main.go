@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"prioriza-ops-cli/assets"
 	"prioriza-ops-cli/internal/config"
@@ -59,23 +60,32 @@ func run() error {
 	}
 	_ = updater.RemoveLeftoverOld(nil, exePath)
 
+	startupWarning := ""
 	if !updater.IsDevVersion(version) {
 		var startup updater.StartupResult
-		_ = tui.RunUpdateSplash(func(report func(string)) {
-			startup = updater.MaybeAutoUpdate(context.Background(), updater.StartupOptions{
+		splash := tui.RunUpdateSplash(func(ctx context.Context, report func(string)) {
+			startup = updater.MaybeAutoUpdate(ctx, updater.StartupOptions{
 				LocalVersion: version,
 				ExePath:      exePath,
 				Args:         os.Args,
 				Progress:     report,
 			})
 		})
+		if splash.Err != nil {
+			startupWarning = tui.RecordStartupUpdateFailure(cfg.LogsPath(dataDir), time.Now(), splash.Err)
+		} else if startup.Err != nil && !startup.Cancelled {
+			startupWarning = tui.RecordStartupUpdateFailure(cfg.LogsPath(dataDir), time.Now(), startup.Err)
+		}
 		if startup.RestartRequested {
 			if err := updater.RestartProcess(exePath, os.Args); err != nil {
 				return err
 			}
 			return nil
 		}
+		if splash.Cancelled || startup.Cancelled {
+			return nil
+		}
 	}
 
-	return tui.Run(cfg, version)
+	return tui.Run(cfg, version, startupWarning)
 }
