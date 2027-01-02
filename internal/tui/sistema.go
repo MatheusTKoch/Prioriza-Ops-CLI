@@ -203,6 +203,10 @@ func (m *Model) sistemaView() string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render("Sistema / Configuração"))
 	b.WriteString("\n\n")
+	if warning := strings.TrimSpace(m.startupWarning); warning != "" {
+		b.WriteString(skipStyle.Render(warning))
+		b.WriteString("\n\n")
+	}
 	b.WriteString(FormatLocalVersion(m.Version()))
 	b.WriteString("\n")
 	if m.sistemaChecking {
@@ -376,6 +380,24 @@ func (m *Model) reopenAfterUpdate() (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.exec != nil {
+		m.exec.stop()
+		m.exec = nil
+	}
+	// Quit first so Bubble Tea restores the terminal. The new binary starts only
+	// after p.Run returns, otherwise both processes fight over the same TTY.
+	m.pendingRestart = true
+	return m, tea.Quit
+}
+
+func (m *Model) finishPendingRestart() error {
+	if m == nil || !m.pendingRestart {
+		return nil
+	}
+	exe := m.reopenExecutablePath()
+	if exe == "" {
+		return fmt.Errorf("a atualização foi aplicada, mas o caminho do executável original não está disponível para reabrir")
+	}
 	args := m.deps.UpdateArgs
 	if len(args) == 0 {
 		args = os.Args
@@ -385,15 +407,9 @@ func (m *Model) reopenAfterUpdate() (tea.Model, tea.Cmd) {
 		restart = updater.RestartProcess
 	}
 	if err := restart(exe, args); err != nil {
-		m.blockMsg = "A atualização foi aplicada, mas não foi possível reabrir: " + err.Error()
-		m.screen = screenBlocked
-		if m.exec != nil {
-			m.exec.stop()
-			m.exec = nil
-		}
-		return m, nil
+		return fmt.Errorf("a atualização foi aplicada, mas não foi possível reabrir: %w", err)
 	}
-	return m, tea.Quit
+	return nil
 }
 
 func resolvedLogsPath(logsPath, dataDir string) string {

@@ -68,6 +68,8 @@ type Model struct {
 	sistemaCheck    *updater.Result
 	sistemaCheckErr error
 	updateApplied   atomic.Bool
+	pendingRestart  bool
+	startupWarning  string
 }
 
 // NewModel builds the TUI model from the loaded config.
@@ -118,13 +120,19 @@ func (m *Model) Version() string {
 }
 
 // Run starts the interactive TUI.
-func Run(cfg *config.Config, version string) error {
+func Run(cfg *config.Config, version, startupWarning string) error {
 	m := NewModel(cfg)
 	if version != "" {
 		m.version = version
 	}
+	m.startupWarning = strings.TrimSpace(startupWarning)
 	p := tea.NewProgram(m, tea.WithAltScreen())
-	_, err := p.Run()
+	final, err := p.Run()
+	if model, ok := final.(*Model); ok {
+		if restartErr := model.finishPendingRestart(); restartErr != nil {
+			return restartErr
+		}
+	}
 	return err
 }
 
@@ -599,6 +607,10 @@ func (m *Model) menuView() string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render(tab.Title))
 	b.WriteString("\n\n")
+	if warning := strings.TrimSpace(m.startupWarning); warning != "" {
+		b.WriteString(skipStyle.Render(warning))
+		b.WriteString("\n\n")
+	}
 	for i, item := range tab.Items {
 		line := "  " + item.Label
 		if i == m.itemIndex {
