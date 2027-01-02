@@ -7,6 +7,7 @@ import (
 
 	"prioriza-ops-cli/assets"
 	"prioriza-ops-cli/internal/config"
+	"prioriza-ops-cli/internal/runner"
 	"prioriza-ops-cli/internal/tui"
 	"prioriza-ops-cli/internal/updater"
 )
@@ -27,17 +28,21 @@ func main() {
 }
 
 func run() error {
-	dir, err := config.ExecutableDir()
+	if runner.EnsureElevated() == runner.ElevationExit {
+		return nil
+	}
+
+	dataDir, err := config.UserDataDir()
 	if err != nil {
 		return err
 	}
 
-	cfg, err := config.LoadOrCreate(dir)
+	cfg, err := config.LoadOrCreate(dataDir)
 	if err != nil {
 		return err
 	}
 
-	if err := os.MkdirAll(cfg.LogsPath(dir), 0o755); err != nil {
+	if err := os.MkdirAll(cfg.LogsPath(dataDir), 0o755); err != nil {
 		return fmt.Errorf("criar pasta de logs: %w", err)
 	}
 

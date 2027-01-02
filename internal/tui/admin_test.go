@@ -23,7 +23,10 @@ func TestAdminGateBlocksWhenRequiredAndNotAdmin(t *testing.T) {
 		t.Fatal("expected admin gate to block")
 	}
 	if !strings.Contains(err.Error(), "Administrador") {
-		t.Fatalf("error should tell the user to reopen as Administrator: %v", err)
+		t.Fatalf("error should mention Administrator: %v", err)
+	}
+	if !strings.Contains(err.Error(), "inicialização") {
+		t.Fatalf("error should say the app already requests Administrator at startup: %v", err)
 	}
 }
 
@@ -64,5 +67,8 @@ func TestSelectingAdminItemIsBlockedWhenNotAdmin(t *testing.T) {
 	}
 	if !strings.Contains(m.blockMsg, "Administrador") {
 		t.Fatalf("block message: %q", m.blockMsg)
+	}
+	if !strings.Contains(m.blockMsg, "inicialização") {
+		t.Fatalf("block message should say the app already requests Administrator at startup: %q", m.blockMsg)
 	}
 }

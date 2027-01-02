@@ -200,7 +200,13 @@ func TestPrefetchSkippedWhenNotAdmin(t *testing.T) {
 		t.Fatalf("prefetch step = %+v, want PULADO", rep.Completed)
 	}
 	if !strings.Contains(rep.Completed[2].Detail, "Administrador") {
-		t.Fatalf("PULADO deve pedir para reabrir como Administrador: %q", rep.Completed[2].Detail)
+		t.Fatalf("PULADO deve mencionar Administrador: %q", rep.Completed[2].Detail)
+	}
+	if !strings.Contains(rep.Completed[2].Detail, "inicialização") {
+		t.Fatalf("PULADO deve dizer que o app solicita Administrador na inicialização: %q", rep.Completed[2].Detail)
+	}
+	if !strings.Contains(rep.Completed[2].Detail, "Prefetch") {
+		t.Fatalf("PULADO deve dizer que Prefetch e o cache do Windows Update precisam da elevação: %q", rep.Completed[2].Detail)
 	}
 	if len(rep.Begins) != 5 {
 		t.Fatalf("as outras etapas devem continuar, begins=%#v", rep.Begins)

@@ -167,16 +167,29 @@ func TestMaybeAutoUpdateDoesNotTouchConfigOrLogs(t *testing.T) {
 	payload := []byte("new-linux-binary")
 	env := newUpdateEnv(t, "linux", "prioriza-ops", payload, sha256Hex(payload), "v0.2.0")
 
-	configPath := filepath.Join(env.dir, "config.yaml")
-	logsDir := filepath.Join(env.dir, "logs")
-	logPath := filepath.Join(logsDir, "run.log")
-	if err := os.WriteFile(configPath, []byte("keep-config"), 0o644); err != nil {
+	leftoverConfig := filepath.Join(env.dir, "config.yaml")
+	leftoverLogs := filepath.Join(env.dir, "logs")
+	leftoverLogPath := filepath.Join(leftoverLogs, "run.log")
+	userDir := t.TempDir()
+	userConfig := filepath.Join(userDir, "config.yaml")
+	userLogs := filepath.Join(userDir, "prioriza_ops_log")
+	userLogPath := filepath.Join(userLogs, "run.log")
+	if err := os.WriteFile(leftoverConfig, []byte("keep-old-config"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(logsDir, 0o755); err != nil {
+	if err := os.MkdirAll(leftoverLogs, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(logPath, []byte("keep-log"), 0o644); err != nil {
+	if err := os.WriteFile(leftoverLogPath, []byte("keep-old-log"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userConfig, []byte("keep-user-config"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(userLogs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userLogPath, []byte("keep-user-log"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -186,8 +199,10 @@ func TestMaybeAutoUpdateDoesNotTouchConfigOrLogs(t *testing.T) {
 	if !got.Updated {
 		t.Fatalf("expected update, got %+v", got)
 	}
-	assertFileContent(t, configPath, []byte("keep-config"))
-	assertFileContent(t, logPath, []byte("keep-log"))
+	assertFileContent(t, leftoverConfig, []byte("keep-old-config"))
+	assertFileContent(t, leftoverLogPath, []byte("keep-old-log"))
+	assertFileContent(t, userConfig, []byte("keep-user-config"))
+	assertFileContent(t, userLogPath, []byte("keep-user-log"))
 }
 
 func TestMaybeAutoUpdateWindowsRenamePath(t *testing.T) {
@@ -380,4 +395,15 @@ func TestMaybeAutoUpdateOfflineContinuesWithoutUpdate(t *testing.T) {
 		t.Fatalf("offline result = %+v", got)
 	}
 	assertFileContent(t, exePath, []byte("old-binary"))
+}
+
+func TestRestartEnvClearsElevationMarker(t *testing.T) {
+	got := environWithoutElevationMarker([]string{
+		"PATH=/bin",
+		"PRIORIZA_OPS_ELEVATION_ATTEMPTED=1",
+		"HOME=/tmp",
+	})
+	if len(got) != 2 || got[0] != "PATH=/bin" || got[1] != "HOME=/tmp" {
+		t.Fatalf("restart env = %v, want marker removed so main() can elevate again", got)
+	}
 }

@@ -52,7 +52,7 @@ func TestDefaultValues(t *testing.T) {
 	if cfg.Integrators == nil || len(cfg.Integrators) != 0 {
 		t.Fatalf("integrators should be an empty list, got %#v", cfg.Integrators)
 	}
-	if cfg.LogsDir != "logs" {
+	if cfg.LogsDir != DefaultLogsDir {
 		t.Fatalf("logs dir: %q", cfg.LogsDir)
 	}
 	if !strings.HasPrefix(cfg.TabPasswordHash, "$2a$") && !strings.HasPrefix(cfg.TabPasswordHash, "$2b$") {
@@ -63,7 +63,37 @@ func TestDefaultValues(t *testing.T) {
 	}
 }
 
-func TestLoadOrCreateWritesDefaults(t *testing.T) {
+func TestUserDataDirOverrideAndPlatformPaths(t *testing.T) {
+	dir := t.TempDir()
+	SetUserDataDirOverride(dir)
+	t.Cleanup(func() { SetUserDataDirOverride("") })
+
+	got, err := UserDataDir()
+	if err != nil {
+		t.Fatalf("UserDataDir override: %v", err)
+	}
+	if got != dir {
+		t.Fatalf("override UserDataDir = %q, want %q", got, dir)
+	}
+
+	win, err := userDataDirFor("windows", `C:\Users\ops\AppData\Roaming`, `C:\Users\ops`)
+	if err != nil {
+		t.Fatalf("windows UserDataDir: %v", err)
+	}
+	if win != filepath.Join(`C:\Users\ops\AppData\Roaming`, DataDirName) {
+		t.Fatalf("windows data dir = %q", win)
+	}
+
+	linux, err := userDataDirFor("linux", "", "/home/ops")
+	if err != nil {
+		t.Fatalf("linux UserDataDir: %v", err)
+	}
+	if linux != filepath.Join("/home/ops", ".config", DataDirName) {
+		t.Fatalf("linux data dir = %q", linux)
+	}
+}
+
+func TestLoadOrCreateWritesDefaultsInUserDir(t *testing.T) {
 	dir := t.TempDir()
 
 	cfg, err := LoadOrCreate(dir)
@@ -89,11 +119,57 @@ func TestLoadOrCreateWritesDefaults(t *testing.T) {
 	if written.Postgres.Bin != want.Postgres.Bin || written.Firebird.Database != want.Firebird.Database {
 		t.Fatalf("created config does not match defaults: %+v", written)
 	}
+	if written.LogsDir != DefaultLogsDir {
+		t.Fatalf("created logs dir: %q", written.LogsDir)
+	}
 	if cfg.TabPasswordHash != want.TabPasswordHash {
 		t.Fatalf("returned hash %q, want default hash", cfg.TabPasswordHash)
 	}
 	if strings.Contains(string(data), "tab_password:") {
 		t.Fatal("created config must not store a plaintext tab password field")
+	}
+}
+
+func TestLoadOrCreateIgnoresConfigBesideExe(t *testing.T) {
+	userDir := t.TempDir()
+	exeDir := t.TempDir()
+	leftover := []byte("postgres:\n  host: leftover-host\nlogs_dir: logs\n")
+	leftoverPath := filepath.Join(exeDir, FileName)
+	if err := os.WriteFile(leftoverPath, leftover, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	SetUserDataDirOverride(userDir)
+	t.Cleanup(func() { SetUserDataDirOverride("") })
+
+	dataDir, err := UserDataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadOrCreate(dataDir)
+	if err != nil {
+		t.Fatalf("LoadOrCreate: %v", err)
+	}
+	if cfg.Postgres.Host != "localhost" {
+		t.Fatalf("old config beside exe must be ignored, host=%q", cfg.Postgres.Host)
+	}
+
+	if _, err := os.Stat(filepath.Join(userDir, FileName)); err != nil {
+		t.Fatalf("config must be created in the user data dir: %v", err)
+	}
+	gotLeftover, err := os.ReadFile(leftoverPath)
+	if err != nil {
+		t.Fatalf("old config beside exe must stay untouched: %v", err)
+	}
+	if string(gotLeftover) != string(leftover) {
+		t.Fatalf("old config beside exe was changed: %q", gotLeftover)
+	}
+	entries, err := os.ReadDir(exeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != FileName {
+		t.Fatalf("exe dir should keep only the leftover config, got %#v", entries)
 	}
 }
 
@@ -188,18 +264,84 @@ func TestLoadAcceptsCRLFYAML(t *testing.T) {
 	}
 }
 
-func TestLogsPathRelativeAndWindowsAbsolute(t *testing.T) {
-	exeDir := t.TempDir()
+func TestLogsPathRelativeAndAbsolute(t *testing.T) {
+	dataDir := t.TempDir()
 	cfg := Default()
-	got := cfg.LogsPath(exeDir)
-	want := filepath.Join(exeDir, "logs")
+	got := cfg.LogsPath(dataDir)
+	want := filepath.Join(dataDir, DefaultLogsDir)
 	if got != want {
 		t.Fatalf("relative LogsPath = %q, want %q", got, want)
 	}
 
+	cfg.LogsDir = "custom-logs"
+	got = cfg.LogsPath(dataDir)
+	want = filepath.Join(dataDir, "custom-logs")
+	if got != want {
+		t.Fatalf("custom relative LogsPath = %q, want %q", got, want)
+	}
+
+	absUnix := filepath.Join(dataDir, "abs-logs")
+	cfg.LogsDir = absUnix
+	got = cfg.LogsPath(dataDir)
+	if got != absUnix {
+		t.Fatalf("absolute Unix LogsPath = %q, want %q", got, absUnix)
+	}
+
 	cfg.LogsDir = `D:\Prioriza\logs`
-	got = cfg.LogsPath(exeDir)
-	if !strings.Contains(got, "Prioriza") || strings.Contains(got, exeDir) {
+	got = cfg.LogsPath(dataDir)
+	if !strings.Contains(got, "Prioriza") || strings.Contains(got, dataDir) {
 		t.Fatalf("absolute Windows LogsPath should keep the drive path, got %q", got)
+	}
+
+	cfg.LogsDir = ""
+	got = cfg.LogsPath(dataDir)
+	want = filepath.Join(dataDir, DefaultLogsDir)
+	if got != want {
+		t.Fatalf("empty LogsPath = %q, want %q", got, want)
+	}
+}
+
+func TestLogsPathKeepsRelativeInsideDataDir(t *testing.T) {
+	dataDir := t.TempDir()
+	fallback := filepath.Join(dataDir, DefaultLogsDir)
+	escapes := []string{
+		"..",
+		"../escaped-logs",
+		`..\escaped-logs`,
+		"foo/../../escaped-logs",
+		`foo\..\..\escaped-logs`,
+	}
+	for _, logsDir := range escapes {
+		cfg := Default()
+		cfg.LogsDir = logsDir
+		got := cfg.LogsPath(dataDir)
+		if got != fallback {
+			t.Fatalf("LogsPath(%q) = %q, want fallback %q", logsDir, got, fallback)
+		}
+		if err := ValidateLogsDir(logsDir, dataDir); err == nil {
+			t.Fatalf("ValidateLogsDir(%q) should reject escape", logsDir)
+		} else if !strings.Contains(err.Error(), "PriorizaOps") {
+			t.Fatalf("ValidateLogsDir(%q) error = %q, want Portuguese PriorizaOps message", logsDir, err)
+		}
+		rel, err := filepath.Rel(dataDir, got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			t.Fatalf("LogsPath(%q) escaped data dir: %q", logsDir, got)
+		}
+	}
+
+	if err := ValidateLogsDir("custom-logs", dataDir); err != nil {
+		t.Fatalf("relative path inside data dir: %v", err)
+	}
+	if err := ValidateLogsDir("", dataDir); err != nil {
+		t.Fatalf("empty logs dir: %v", err)
+	}
+	if err := ValidateLogsDir(filepath.Join(dataDir, "abs-logs"), dataDir); err != nil {
+		t.Fatalf("absolute unix logs dir: %v", err)
+	}
+	if err := ValidateLogsDir(`D:\Prioriza\logs`, dataDir); err != nil {
+		t.Fatalf("absolute windows logs dir: %v", err)
 	}
 }

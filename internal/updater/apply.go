@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"prioriza-ops-cli/internal/runner"
 )
 
 const (
@@ -139,6 +141,8 @@ func CurrentExecutable() (string, error) {
 }
 
 // RestartProcess starts exe with the same arguments and releases the child.
+// The new process runs main() again, so Windows elevation is requested at startup.
+// The elevation-attempt marker is cleared so a restart is not treated as a relaunch loop.
 func RestartProcess(exe string, args []string) error {
 	var cmdArgs []string
 	if len(args) > 1 {
@@ -148,7 +152,7 @@ func RestartProcess(exe string, args []string) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	cmd.Env = os.Environ()
+	cmd.Env = environWithoutElevationMarker(os.Environ())
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("reiniciar após atualização: %w", err)
 	}
@@ -156,6 +160,18 @@ func RestartProcess(exe string, args []string) error {
 		return fmt.Errorf("liberar processo atualizado: %w", err)
 	}
 	return nil
+}
+
+func environWithoutElevationMarker(env []string) []string {
+	prefix := runner.ElevationAttemptedEnv + "="
+	out := make([]string, 0, len(env))
+	for _, item := range env {
+		if strings.HasPrefix(item, prefix) {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 // ApplyRelease downloads rel, verifies SHA-256, and swaps the executable using

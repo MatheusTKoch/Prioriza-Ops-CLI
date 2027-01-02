@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ type RuntimeDeps struct {
 	Now             func() time.Time
 	ExeDir          string
 	IsAdmin         func() bool
+	GOOS            string
 	CleanupUserTemp string
 	CleanupWinTemp  string
 	CleanupPrefetch string
@@ -155,6 +157,22 @@ func jobNeedsPrompt(item MenuItem) bool {
 
 func isCleanupItem(item MenuItem) bool {
 	return item.ID == "cleanup-quick"
+}
+
+func isLimpezaPerfItem(item MenuItem) bool {
+	switch item.ID {
+	case "disable-uac", "adjust-power":
+		return true
+	default:
+		return false
+	}
+}
+
+func hostGOOS(deps RuntimeDeps) string {
+	if deps.GOOS != "" {
+		return deps.GOOS
+	}
+	return runtime.GOOS
 }
 
 func isBancosItem(item MenuItem) bool {
@@ -304,6 +322,50 @@ func buildUtilJob(item MenuItem, cfg config.Config, deps RuntimeDeps, in jobInpu
 					return windows.Optimize(ctx, windows.OptimizeDeps{
 						Cmd: deps.Cmd,
 						Now: deps.Now,
+					}, jr)
+				})
+			},
+		}
+	default:
+		return StubJob(item)
+	}
+}
+
+func buildLimpezaPerfJob(item MenuItem, deps RuntimeDeps, logsDir string) Job {
+	if deps.Cmd == nil {
+		deps = defaultDeps()
+	}
+	now := time.Now
+	if deps.Now != nil {
+		now = deps.Now
+	}
+	goos := hostGOOS(deps)
+
+	switch item.ID {
+	case "disable-uac":
+		return Job{
+			Title: item.Label,
+			Steps: append([]string(nil), windows.DisableUACSteps...),
+			Run: func(ctx context.Context, r Reporter) error {
+				return runLogged(logsDir, item.ID, now(), r, nil, func(jr jobReporter) error {
+					return windows.DisableUAC(ctx, windows.DisableUACDeps{
+						Cmd:     deps.Cmd,
+						Confirm: jr,
+						GOOS:    goos,
+					}, jr)
+				})
+			},
+		}
+	case "adjust-power":
+		return Job{
+			Title: item.Label,
+			Steps: append([]string(nil), windows.AdjustPowerSteps...),
+			Run: func(ctx context.Context, r Reporter) error {
+				return runLogged(logsDir, item.ID, now(), r, nil, func(jr jobReporter) error {
+					return windows.AdjustPower(ctx, windows.AdjustPowerDeps{
+						Cmd:     deps.Cmd,
+						Confirm: jr,
+						GOOS:    goos,
 					}, jr)
 				})
 			},

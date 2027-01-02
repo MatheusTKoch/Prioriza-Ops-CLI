@@ -1,5 +1,7 @@
 package tui
 
+import "prioriza-ops-cli/internal/tasks/windows"
+
 // Tab is one of the sections available in the TUI.
 type Tab struct {
 	Title             string
@@ -22,9 +24,10 @@ const (
 	TabSistema     = 3
 
 	ItemSystemUpdate = "system-update"
+	ItemConfigEdit   = "system-config"
 )
 
-// Tabs returns the visible tab list, including Sistema / Atualização.
+// Tabs returns the visible tab list, including Sistema / Configuração.
 func Tabs() []Tab {
 	return []Tab{
 		{
@@ -118,11 +121,27 @@ func Tabs() []Tab {
 						"Executáveis Antigos Prioriza",
 					},
 				},
+				{
+					ID:            "disable-uac",
+					Label:         "Desativar UAC (Admin)",
+					RequiresAdmin: true,
+					Steps:         append([]string(nil), windows.DisableUACSteps...),
+				},
+				{
+					ID:            "adjust-power",
+					Label:         "Ajustar Opções de Energia (Admin)",
+					RequiresAdmin: true,
+					Steps:         append([]string(nil), windows.AdjustPowerSteps...),
+				},
 			},
 		},
 		{
-			Title: "Sistema / Atualização",
+			Title: "Sistema / Configuração",
 			Items: []MenuItem{
+				{
+					ID:    ItemConfigEdit,
+					Label: "Editar configuração",
+				},
 				{
 					ID:    ItemSystemUpdate,
 					Label: "Verificar e Atualizar Agora",

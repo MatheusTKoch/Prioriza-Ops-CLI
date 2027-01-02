@@ -13,6 +13,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"prioriza-ops-cli/internal/config"
 	"prioriza-ops-cli/internal/updater"
 )
 
@@ -31,6 +32,10 @@ type logFileInfo struct {
 
 func isSistemaItem(item MenuItem) bool {
 	return item.ID == ItemSystemUpdate
+}
+
+func isConfigEditItem(item MenuItem) bool {
+	return item.ID == ItemConfigEdit
 }
 
 func (m *Model) updateChecker() *updater.Checker {
@@ -196,7 +201,7 @@ func FormatRecentLogs(dir string, limit int) string {
 
 func (m *Model) sistemaView() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("Sistema / Atualização"))
+	b.WriteString(titleStyle.Render("Sistema / Configuração"))
 	b.WriteString("\n\n")
 	b.WriteString(FormatLocalVersion(m.Version()))
 	b.WriteString("\n")
@@ -228,7 +233,7 @@ func (m *Model) sistemaView() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
-	b.WriteString(FormatRecentLogs(logsDirBesideExe(m.exeDir, m.logsPath), recentLogLimit))
+	b.WriteString(FormatRecentLogs(resolvedLogsPath(m.logsPath, m.dataDir), recentLogLimit))
 	return boxStyle.Width(max(m.width-4, 36)).Render(strings.TrimRight(b.String(), "\n"))
 }
 
@@ -391,12 +396,12 @@ func (m *Model) reopenAfterUpdate() (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-func logsDirBesideExe(exeDir, logsPath string) string {
+func resolvedLogsPath(logsPath, dataDir string) string {
 	if strings.TrimSpace(logsPath) != "" {
 		return logsPath
 	}
-	if strings.TrimSpace(exeDir) == "" {
+	if strings.TrimSpace(dataDir) == "" {
 		return ""
 	}
-	return filepath.Join(exeDir, "logs")
+	return filepath.Join(dataDir, config.DefaultLogsDir)
 }

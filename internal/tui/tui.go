@@ -23,6 +23,7 @@ const (
 	screenBlocked
 	screenPrompt
 	screenConfirm
+	screenConfig
 	screenExec
 )
 
@@ -48,6 +49,7 @@ type Model struct {
 	exec          *Execution
 
 	logsPath     string
+	dataDir      string
 	exeDir       string
 	exePath      string
 	version      string
@@ -58,6 +60,9 @@ type Model struct {
 	inputs       jobInputs
 	confirmErr   string
 	confirmTyped string
+	configDraft  configFormValues
+	configErr    string
+	configSaved  bool
 
 	sistemaChecking bool
 	sistemaCheck    *updater.Result
@@ -72,15 +77,18 @@ func NewModel(cfg *config.Config) *Model {
 		cfg = &def
 	}
 	logsPath := ""
+	dataDir := ""
 	exeDir := ""
 	exePath := ""
+	if dir, err := config.UserDataDir(); err == nil {
+		dataDir = dir
+		logsPath = cfg.LogsPath(dir)
+	}
 	if exe, err := updater.CurrentExecutable(); err == nil {
 		exePath = exe
 		exeDir = filepath.Dir(exe)
-		logsPath = cfg.LogsPath(exeDir)
 	} else if dir, err := config.ExecutableDir(); err == nil {
 		exeDir = dir
-		logsPath = cfg.LogsPath(dir)
 	}
 	deps := defaultDeps()
 	deps.ExeDir = exeDir
@@ -93,6 +101,7 @@ func NewModel(cfg *config.Config) *Model {
 		height:   24,
 		prevTab:  TabBancos,
 		logsPath: logsPath,
+		dataDir:  dataDir,
 		exeDir:   exeDir,
 		exePath:  exePath,
 		version:  "dev",
@@ -140,7 +149,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if f, ok := form.(*huh.Form); ok {
 				m.form = f
 			}
-			if m.screen == screenPassword || m.screen == screenPrompt || m.screen == screenConfirm {
+			if m.screen == screenPassword || m.screen == screenPrompt || m.screen == screenConfirm || m.screen == screenConfig {
 				return m, cmd
 			}
 		}
@@ -171,6 +180,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updatePrompt(msg)
 	case screenConfirm:
 		return m.updateConfirmName(msg)
+	case screenConfig:
+		return m.updateConfigForm(msg)
 	case screenExec:
 		return m.updateExec(msg)
 	default:
@@ -326,7 +337,13 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 		m.itemIndex = 0
 	}
 	item := items[m.itemIndex]
-	if err := CheckAdminGate(item.RequiresAdmin); err != nil {
+	requiresAdmin := item.RequiresAdmin
+	// Linux IsAdmin is euid==0. These Windows-only actions must report that
+	// they only work on Windows instead of hitting the Admin block.
+	if isLimpezaPerfItem(item) && hostGOOS(m.deps) != "windows" {
+		requiresAdmin = false
+	}
+	if err := CheckAdminGate(requiresAdmin); err != nil {
 		m.blockMsg = err.Error()
 		m.screen = screenBlocked
 		return m, nil
@@ -354,6 +371,9 @@ func (m *Model) activate() (tea.Model, tea.Cmd) {
 		m.openPrompt(promptCleanup)
 		return m, m.form.Init()
 	}
+	if isConfigEditItem(item) {
+		return m.openConfigForm()
+	}
 	if isSistemaItem(item) {
 		if updater.IsDevVersion(m.Version()) {
 			m.blockMsg = "Builds de desenvolvimento (dev) não são atualizadas. O binário local não será substituído por uma release."
@@ -380,6 +400,8 @@ func (m *Model) startJob(item MenuItem) (tea.Model, tea.Cmd) {
 		job = buildBancosJob(item, cfg, m.deps, m.inputs, m.logsPath, m.exeDir)
 	case isCleanupItem(item):
 		job = buildCleanupJob(item, cfg, m.deps, m.inputs, m.logsPath)
+	case isLimpezaPerfItem(item):
+		job = buildLimpezaPerfJob(item, m.deps, m.logsPath)
 	case isSistemaItem(item):
 		job = buildSistemaJob(item, m)
 	default:
@@ -518,6 +540,8 @@ func (m *Model) View() string {
 		body = m.promptView()
 	case screenConfirm:
 		body = m.confirmNameView()
+	case screenConfig:
+		body = m.configFormView()
 	case screenExec:
 		if m.exec != nil {
 			body = m.exec.View()

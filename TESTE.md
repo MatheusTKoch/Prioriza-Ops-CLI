@@ -75,7 +75,7 @@ Windows (PowerShell):
 Invoke-WebRequest -Uri "https://github.com/MatheusTKoch/Prioriza-Ops-CLI/releases/latest/download/prioriza-ops-windows-amd64.exe" -OutFile "prioriza-ops-windows-amd64.exe"
 ```
 
-O Windows pode mostrar o aviso do SmartScreen porque o `.exe` não tem assinatura comercial. Em **Mais informações**, escolha **Executar assim mesmo**. Ações que exigem Administrador devem rodar em um terminal aberto **como Administrador**.
+O Windows pode mostrar o aviso do SmartScreen porque o `.exe` não tem assinatura comercial. Em **Mais informações**, escolha **Executar assim mesmo**. Ao abrir, o `.exe` solicita Administrador pelo UAC. Se a solicitação for recusada, o aplicativo abre sem elevação e as ações de Admin ficam bloqueadas.
 
 Linux:
 
@@ -89,7 +89,7 @@ wget -O prioriza-ops-linux-amd64 https://github.com/MatheusTKoch/Prioriza-Ops-CL
 chmod +x prioriza-ops-linux-amd64
 ```
 
-Ao abrir um build SemVer, o CLI mostra uma tela de verificação de cerca de 3 segundos, consulta a última release, e se houver versão mais nova baixa o asset, confere o SHA-256 do digest da API do GitHub, renomeia o executável atual para `.old`, reabre o aplicativo e apaga o `.old` na próxima abertura bem-sucedida. Sem rede, o menu abre na versão atual.
+Ao abrir um build SemVer, o CLI mostra uma tela de verificação de cerca de 3 segundos, consulta a última release, e se houver versão mais nova baixa o asset, confere o SHA-256 do digest da API do GitHub, renomeia o executável atual para `.old`, reabre o aplicativo e apaga o `.old` na próxima abertura bem-sucedida. Sem rede, o menu abre na versão atual. No Linux o aplicativo não tenta elevar privilégios.
 
 ## 3. Teste manual em VM Windows 11 no Ubuntu
 
@@ -119,7 +119,7 @@ docker run -d --name windows11 \
 
 Abra [http://127.0.0.1:8006](http://127.0.0.1:8006) e aguarde a instalação. Depois do desktop, a pasta compartilhada aparece como `Shared` na área de trabalho e como unidade `Z:`.
 
-Copie `Z:\prioriza-ops.exe` para uma pasta local, por exemplo `C:\Prioriza\ops`, e execute o CLI a partir dessa pasta. Na primeira execução o programa cria `config.yaml` e a pasta `logs` ao lado do `.exe`.
+Copie `Z:\prioriza-ops.exe` para uma pasta local, por exemplo `C:\Prioriza\ops`, e execute o CLI a partir dessa pasta. Na primeira execução o programa cria `%APPDATA%\PriorizaOps\config.yaml` e a pasta `%APPDATA%\PriorizaOps\prioriza_ops_log`. Não deve aparecer `config.yaml` nem `logs` novos ao lado do `.exe`.
 
 Para encerrar a VM:
 
@@ -129,20 +129,25 @@ docker stop windows11
 
 ## 4. Checklist no PowerShell e no cmd.exe
 
-Execute o mesmo roteiro duas vezes: uma no **PowerShell** e outra no **cmd.exe**. Repita as ações que exigem Administrador em um terminal elevado.
+Execute o mesmo roteiro duas vezes: uma no **PowerShell** e outra no **cmd.exe**. Na abertura, aceite o UAC quando quiser testar ações de Administrador. Para o caso sem elevação, recuse o UAC e confirme que o menu ainda abre.
 
 ### Interface
 
-- [ ] `prioriza-ops.exe` abre a TUI com as abas **Utilitários Prioriza**, **Bancos de Dados**, **Limpeza e Performance PC** e **Sistema / Atualização**.
+- [ ] Ao abrir `prioriza-ops.exe`, o Windows mostra o UAC pedindo Administrador.
+- [ ] Aceitar o UAC abre a TUI elevada. Recusar o UAC abre a TUI sem Administrador.
+- [ ] `prioriza-ops.exe` abre a TUI com as abas **Utilitários Prioriza**, **Bancos de Dados**, **Limpeza e Performance PC** e **Sistema / Configuração**.
 - [ ] Acentos e cedilha aparecem corretamente (`Utilitários`, `Temporários`, `não`).
 - [ ] Cores, bordas e seleção do item atual são visíveis.
 - [ ] `Tab`, setas e `Enter` navegam; `q` ou `Ctrl+C` encerram.
-- [ ] A aba Utilitários pede a senha configurada em `config.yaml`.
+- [ ] A aba Utilitários pede a senha configurada em `%APPDATA%\PriorizaOps\config.yaml`.
 
-### Arquivos ao lado do executável
+### Configuração e logs na pasta do usuário
 
-- [ ] `config.yaml` é criado com os padrões (`C:\Program Files\PostgreSQL\17\...`, Firebird, OpenSSL).
-- [ ] Cada execução grava um arquivo em `logs\`.
+- [ ] `config.yaml` é criado em `%APPDATA%\PriorizaOps\` com os padrões (`C:\Program Files\PostgreSQL\17\...`, Firebird, OpenSSL).
+- [ ] Nenhum `config.yaml` novo aparece ao lado do `.exe`.
+- [ ] Um `config.yaml` antigo ao lado do `.exe` permanece no lugar, não é lido e não é apagado.
+- [ ] Cada execução grava um arquivo em `%APPDATA%\PriorizaOps\prioriza_ops_log\`.
+- [ ] A pasta `logs\` antiga ao lado do `.exe` permanece no lugar.
 - [ ] Caminhos colados com aspas, por exemplo `"C:\Prioriza\exe"`, são aceitos.
 
 ### Bancos de Dados
@@ -157,14 +162,14 @@ Sem PostgreSQL/Firebird instalados, o esperado é uma mensagem de erro clara (pa
 
 ### Utilitários Prioriza
 
-Sem Administrador, estas ações devem ser bloqueadas:
+Sem Administrador (UAC recusado), estas ações devem ser bloqueadas. A mensagem informa que o aplicativo já solicita Administrador na inicialização:
 
 - [ ] Aplicar Config PG 17
 - [ ] Liberar PG no Firewall (Admin)
 - [ ] Instalar Monitor (Admin)
 - [ ] Otimizar e Atualizar Horário (Admin)
 
-Com Administrador, só execute em um Windows de teste:
+Com Administrador (UAC aceito), só execute em um Windows de teste:
 
 - [ ] **Aplicar Config PG 17** detecta a instalação, faz backup datado em `data\backup-prioriza-ops-YYYYMMDD-HHMMSS` e valida a porta.
 - [ ] **Liberar PG no Firewall (Admin)** recria a regra `Postgre_entrada`.
@@ -176,20 +181,27 @@ Com Administrador, só execute em um Windows de teste:
 ### Limpeza e Performance PC
 
 - [ ] **Executar limpeza rápida** pede a pasta dos executáveis Prioriza.
-- [ ] Sem Administrador, a etapa de Prefetch/Windows Update fica **PULADO** e pede para reabrir como Admin.
+- [ ] Sem Administrador, a etapa de Prefetch/Windows Update fica **PULADO** e informa que o aplicativo solicita Administrador na inicialização e que essa etapa precisa da elevação.
 - [ ] Com Administrador, as 5 etapas concluem e o resumo aparece na TUI.
 - [ ] Executáveis antigos no padrão `[número]....exe` da empresa Prioriza vão para a Lixeira; a Lixeira em si não é esvaziada.
+- [ ] **Desativar UAC (Admin)** pede confirmação. Com Administrador, define Nunca notificar (`ConsentPromptBehaviorAdmin=0`, `PromptOnSecureDesktop=0`) e não altera `EnableLUA`. O Windows pode pedir para encerrar a sessão.
+- [ ] **Ajustar Opções de Energia (Admin)** pede confirmação. No plano atual, em AC e DC: suspensão, hibernação e disco em Nunca; suspensão seletiva USB desativada; PCI Express Link State desativado. O tempo do monitor não muda.
+- [ ] Sem Administrador, as duas ações de Admin desta aba ficam bloqueadas.
 
-### Sistema / Atualização
+### Sistema / Configuração
 
 - [ ] A aba mostra a versão local, a versão remota (ou a falha da consulta) e as notas da release quando existirem.
-- [ ] Os logs recentes de `logs\` aparecem; se a pasta estiver vazia, a TUI informa isso.
+- [ ] Os itens da aba são **Editar configuração** e **Verificar e Atualizar Agora**.
+- [ ] **Editar configuração** mostra os parâmetros atuais, inclusive senhas de PostgreSQL e Firebird mascaradas, e não edita o hash da senha da aba Utilitários.
+- [ ] Salvar a configuração grava `%APPDATA%\PriorizaOps\config.yaml`.
+- [ ] Um `logs_dir` relativo permanece dentro de `%APPDATA%\PriorizaOps`. Um caminho absoluto é aceito.
+- [ ] Os logs recentes de `%APPDATA%\PriorizaOps\prioriza_ops_log\` aparecem; se a pasta estiver vazia, a TUI informa isso.
 - [ ] **Verificar e Atualizar Agora** em um build `dev` é recusado e o binário local permanece.
 - [ ] Em um build com versão SemVer, a ação baixa, confere o SHA-256, troca o `.exe` e reabre o aplicativo quando houver release mais nova.
 - [ ] Ao abrir um build SemVer, a tela de verificação aparece por cerca de 3 segundos; sem internet o menu abre na versão atual.
 - [ ] Depois de uma atualização, o arquivo `.old` some na abertura seguinte.
 - [ ] O SmartScreen pode avisar que o `.exe` não está assinado; **Executar assim mesmo** permite abrir.
-- [ ] Ações de Administrador pedem para reabrir o terminal como Administrador quando o processo não está elevado.
+- [ ] Ações de Administrador, com o UAC recusado, informam que o aplicativo já solicita Administrador na inicialização.
 
 ## 5. GitHub Actions
 

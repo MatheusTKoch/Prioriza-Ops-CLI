@@ -22,7 +22,7 @@ const (
 	defaultPrefetch    = `C:\Windows\Prefetch`
 	defaultUpdateCache = `C:\Windows\SoftwareDistribution\Download`
 
-	adminSkipPrefetch = "Reabra o Prioriza Ops CLI como Administrador para limpar Prefetch e o cache do Windows Update."
+	adminSkipPrefetch = "O Prioriza Ops CLI solicita Administrador na inicialização. Prefetch e o cache do Windows Update precisam dessa elevação."
 )
 
 var oldExeName = regexp.MustCompile(`^[0-9]`)

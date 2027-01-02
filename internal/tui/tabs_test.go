@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-func TestTabsIncludeSistemaAtualizacao(t *testing.T) {
+func TestTabsIncludeSistemaConfiguracao(t *testing.T) {
 	tabs := Tabs()
 	if len(tabs) != 4 {
 		t.Fatalf("got %d tabs, want 4", len(tabs))
@@ -14,7 +14,7 @@ func TestTabsIncludeSistemaAtualizacao(t *testing.T) {
 		"Utilitários Prioriza",
 		"Bancos de Dados",
 		"Limpeza e Performance PC",
-		"Sistema / Atualização",
+		"Sistema / Configuração",
 	}
 	for i, title := range want {
 		if tabs[i].Title != title {
@@ -26,7 +26,7 @@ func TestTabsIncludeSistemaAtualizacao(t *testing.T) {
 		t.Fatal("Utilitários Prioriza must be password protected")
 	}
 	if tabs[TabSistema].PasswordProtected {
-		t.Fatal("Sistema / Atualização must not be password protected")
+		t.Fatal("Sistema / Configuração must not be password protected")
 	}
 }
 
@@ -52,10 +52,14 @@ func TestMenuLabels(t *testing.T) {
 	}
 	assertLabels(t, tabs[TabBancos].Items, wantDB)
 
-	wantClean := []string{"Executar limpeza rápida"}
+	wantClean := []string{
+		"Executar limpeza rápida",
+		"Desativar UAC (Admin)",
+		"Ajustar Opções de Energia (Admin)",
+	}
 	assertLabels(t, tabs[TabLimpeza].Items, wantClean)
 
-	wantSistema := []string{"Verificar e Atualizar Agora"}
+	wantSistema := []string{"Editar configuração", "Verificar e Atualizar Agora"}
 	assertLabels(t, tabs[TabSistema].Items, wantSistema)
 }
 

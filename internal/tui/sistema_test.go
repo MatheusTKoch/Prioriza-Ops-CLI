@@ -125,10 +125,11 @@ func TestSistemaViewShowsVersionsAndLogs(t *testing.T) {
 
 	view := m.sistemaView()
 	for _, want := range []string{
-		"Sistema / Atualização",
+		"Sistema / Configuração",
 		"Versão local: 0.1.0",
 		"Versão remota: 0.2.0",
 		"notas da 0.2.0",
+		"Editar configuração",
 		"Verificar e Atualizar Agora",
 		"pasta de logs está vazia",
 	} {
@@ -142,7 +143,7 @@ func TestDevUpdateActionIsRefused(t *testing.T) {
 	cfg := config.Default()
 	m := NewModel(&cfg)
 	m.tabIndex = TabSistema
-	m.itemIndex = 0
+	m.itemIndex = systemUpdateIndex()
 	m.version = "dev"
 
 	m.activate()
@@ -207,7 +208,7 @@ func TestUpdateActionWiringWithoutGitHub(t *testing.T) {
 	m.deps.UpdateExePath = exePath
 	m.deps.UpdateBaseURL = srv.URL
 
-	item := Tabs()[TabSistema].Items[0]
+	item := Tabs()[TabSistema].Items[systemUpdateIndex()]
 	if !isSistemaItem(item) {
 		t.Fatal("update action must be wired as a sistema item")
 	}
@@ -266,7 +267,7 @@ func TestSelectSistemaTabChecksRemoteVersion(t *testing.T) {
 
 	cmd := m.selectTab(TabSistema)
 	if cmd == nil {
-		t.Fatal("opening Sistema / Atualização must start a remote version check")
+		t.Fatal("opening Sistema / Configuração must start a remote version check")
 	}
 	msg := cmd()
 	check, ok := msg.(versionCheckMsg)
